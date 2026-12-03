@@ -64,8 +64,12 @@ class RepositoryIntegrityTests(unittest.TestCase):
             )
         )
 
-        required = {"COMMIT_SING_BOX", "COMMIT_SING_QUIC", "COMMIT_LIBNEKO"}
+        # The core migrated to upstream SagerNet sing-box v1.14.7; the
+        # MatsuriDayo fork pins (sing-quic, libneko) are gone.
+        required = {"COMMIT_SING_BOX"}
         self.assertTrue(required.issubset(pins), "All core source revisions must be pinned")
+        self.assertNotIn("COMMIT_SING_QUIC", pins, "MatsuriDayo sing-quic pin is gone")
+        self.assertNotIn("COMMIT_LIBNEKO", pins, "libneko pin is gone")
         for name in sorted(required):
             self.assertRegex(
                 pins[name],
