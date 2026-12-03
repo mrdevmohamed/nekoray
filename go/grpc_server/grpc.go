@@ -16,9 +16,6 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/matsuridayo/libneko/neko_common"
-
-	grpc_auth "github.com/grpc-ecosystem/go-grpc-middleware/auth"
 	"google.golang.org/grpc"
 )
 
@@ -40,7 +37,7 @@ func RunCore(setupCore func(), server gen.LibcoreServiceServer) {
 	_debug := flag.Bool("debug", false, "")
 	flag.CommandLine.Parse(os.Args[2:])
 
-	neko_common.Debug = *_debug
+	Debug = *_debug
 
 	go func() {
 		parent, err := os.FindProcess(os.Getppid())
@@ -89,8 +86,8 @@ func RunCore(setupCore func(), server gen.LibcoreServiceServer) {
 	}
 
 	s := grpc.NewServer(
-		grpc.StreamInterceptor(grpc_auth.StreamServerInterceptor(auther.Authenticate)),
-		grpc.UnaryInterceptor(grpc_auth.UnaryServerInterceptor(auther.Authenticate)),
+		grpc.StreamInterceptor(auth.StreamServerInterceptor(auther.Authenticate)),
+		grpc.UnaryInterceptor(auth.UnaryServerInterceptor(auther.Authenticate)),
 	)
 	gen.RegisterLibcoreServiceServer(s, server)
 

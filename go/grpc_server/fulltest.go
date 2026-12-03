@@ -12,9 +12,6 @@ import (
 	"net/http"
 	"strings"
 	"time"
-
-	"github.com/matsuridayo/libneko/neko_common"
-	"github.com/matsuridayo/libneko/speedtest"
 )
 
 const (
@@ -38,12 +35,12 @@ func getBetweenStr(str, start, end string) string {
 
 func DoFullTest(ctx context.Context, in *gen.TestReq, instance interface{}) (out *gen.TestResp, _ error) {
 	out = &gen.TestResp{}
-	httpClient := neko_common.CreateProxyHttpClient(instance)
+	httpClient := CreateProxyHttpClient(instance)
 
 	// Latency
 	var latency string
 	if in.FullLatency {
-		t, _ := speedtest.UrlTest(httpClient, in.Url, in.Timeout, speedtest.UrlTestStandard_RTT)
+		t, _ := UrlTest(httpClient, in.Url, in.Timeout)
 		out.Ms = t
 		if t > 0 {
 			latency = fmt.Sprint(t, "ms")
@@ -60,7 +57,7 @@ func DoFullTest(ctx context.Context, in *gen.TestReq, instance interface{}) (out
 
 		go func() {
 			var startTime = time.Now()
-			pc, err := neko_common.DialContext(ctx, instance, "udp", "8.8.8.8:53")
+			pc, err := DialContext(ctx, instance, "udp", "8.8.8.8:53")
 			if err == nil {
 				defer pc.Close()
 				dnsPacket, _ := hex.DecodeString("0000010000010000000000000377777706676f6f676c6503636f6d0000010001")
