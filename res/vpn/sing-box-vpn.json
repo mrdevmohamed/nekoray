@@ -3,44 +3,40 @@
         "level": "info"
     },
     "dns": {
-        "fakeip": {
-            "enabled": true,
-            "inet4_range": "198.18.0.0/15",
-            "inet6_range": "fc00::/18"
-        },
         "servers": [
             {
+                "type": "udp",
                 "tag": "dns-remote",
-                "address": "8.8.8.8",
+                "server": "8.8.8.8",
                 "detour": "wasla-socks"
             },
+            %DNS_DIRECT_SERVER%,
             {
-                "tag": "dns-direct",
-                "address": "%DNS_ADDRESS%",
-                "detour": "direct"
+                "type": "fakeip",
+                "tag": "dns-fake",
+                "inet4_range": "198.18.0.0/15",
+                "inet6_range": "fc00::/18"
             },
             {
-                "address": "fakeip",
-                "tag": "dns-fake"
-            },
-            {
-                "address": "rcode://success",
-                "tag": "dns-block"
+                "type": "local",
+                "tag": "dns-local"
             }
         ],
         "rules": [
             {
                 "query_type": [
-                    32,
-                    33
+                    "A",
+                    "AAAA"
                 ],
-                "server": "dns-block"
+                "action": "predefined",
+                "rcode": "NOERROR"
             },
             {
                 "domain_suffix": [
                     ".lan"
                 ],
-                "server": "dns-block"
+                "action": "predefined",
+                "rcode": "NOERROR"
             },
             {
                 "process_name": [
@@ -60,14 +56,11 @@
             "type": "tun",
             "tag": "tun-in",
             "interface_name": "%TUN_NAME%",
-            "inet4_address": "172.19.0.1/28",
-            //%IPV6_ADDRESS%
+            "address": ["172.19.0.1/28"//%IPV6_ADDRESS%],
             "mtu": %MTU%,
             "auto_route": true,
             "strict_route": %STRICT_ROUTE%,
-            "stack": "%STACK%",
-            "endpoint_independent_nat": true,
-            "sniff": false
+            "stack": "%STACK%"
         }
     ],
     "outbounds": [
@@ -86,10 +79,6 @@
         {
             "type": "direct",
             "tag": "direct"
-        },
-        {
-            "type": "dns",
-            "tag": "dns-out"
         }
     ],
     "route": {
@@ -127,7 +116,7 @@
                     "wasla_core",
                     "wasla_core.exe"
                 ],
-                "outbound": "dns-out"
+                "action": "hijack-dns"
             },
             {
                 "process_name": [
@@ -141,7 +130,7 @@
             ,
             {
                 "port": 53,
-                "outbound": "dns-out"
+                "action": "hijack-dns"
             }
         ]
     }

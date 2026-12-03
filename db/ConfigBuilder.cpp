@@ -346,8 +346,13 @@ namespace WaslaGui {
             }
 
             // common
-            // apply domain_strategy
-            outbound["domain_strategy"] = dataStore->routing->outbound_domain_strategy;
+            // apply domain_strategy (kept, not migrated to domain_resolver
+            // in this change — but "AsIs" is rejected by sing-box 1.14,
+            // where it is the zero value, so it and "" are omitted).
+            auto outboundDomainStrategy = dataStore->routing->outbound_domain_strategy;
+            if (!outboundDomainStrategy.isEmpty() && outboundDomainStrategy != "AsIs") {
+                outbound["domain_strategy"] = outboundDomainStrategy;
+            }
             // apply mux
             if (!muxApplied && needMux) {
                 auto muxObj = QJsonObject{
@@ -472,8 +477,10 @@ namespace WaslaGui {
             inboundObj["listen"] = dataStore->inbound_address;
             inboundObj["listen_port"] = dataStore->inbound_socks_port;
             if (dataStore->routing->sniffing_mode != SniffingMode::DISABLE) {
-                inboundObj["sniff"] = true;
-                inboundObj["sniff_override_destination"] = dataStore->routing->sniffing_mode == SniffingMode::FOR_DESTINATION;
+                // Sniffing moved to route rules below (legacy inbound sniff
+                // fields were removed in 1.13); remember the inbound for
+                // the sniff/resolve rules.
+                status->sniffInbounds += "mixed-in";
             }
             if (dataStore->inbound_auth->NeedAuth()) {
                 inboundObj["users"] = QJsonArray{
@@ -483,7 +490,8 @@ namespace WaslaGui {
                     },
                 };
             }
-            inboundObj["domain_strategy"] = dataStore->routing->domain_strategy;
+            // NOTE: legacy inbound sniff/domain_strategy fields were
+            // removed in 1.13; sniffing is a route rule now (see below).
             status->inbounds += inboundObj;
         }
 
@@ -494,17 +502,19 @@ namespace WaslaGui {
             inboundObj["type"] = "tun";
             inboundObj["interface_name"] = genTunName();
             inboundObj["auto_route"] = true;
-            inboundObj["endpoint_independent_nat"] = true;
             inboundObj["mtu"] = dataStore->vpn_mtu;
             inboundObj["stack"] = Preset::SingBox::VpnImplementation.value(dataStore->vpn_implementation);
             inboundObj["strict_route"] = dataStore->vpn_strict_route;
-            inboundObj["inet4_address"] = "172.19.0.1/28";
-            if (dataStore->vpn_ipv6) inboundObj["inet6_address"] = "fdfe:dcba:9876::1/126";
+            // Merged address field (inet4/6_address removed in 1.12).
+            // endpoint_independent_nat is dropped: it is silently ignored
+            // in 1.14 and sing-tun already defaults to endpoint-independent
+            // UDP NAT.
+            QJsonArray tunAddress{"172.19.0.1/28"};
+            if (dataStore->vpn_ipv6) tunAddress += "fdfe:dcba:9876::1/126";
+            inboundObj["address"] = tunAddress;
             if (dataStore->routing->sniffing_mode != SniffingMode::DISABLE) {
-                inboundObj["sniff"] = true;
-                inboundObj["sniff_override_destination"] = dataStore->routing->sniffing_mode == SniffingMode::FOR_DESTINATION;
+                status->sniffInbounds += "tun-in";
             }
-            inboundObj["domain_strategy"] = dataStore->routing->domain_strategy;
             status->inbounds += inboundObj;
         }
 
@@ -513,6 +523,9 @@ namespace WaslaGui {
         if (!status->result->error.isEmpty()) return;
 
         // direct & bypass & block
+        // (the dns outbound was removed in 1.13; DNS is hijacked by a
+        // route rule action now — see below. The block outbound is
+        // deprecated but still parses in 1.14, so it stays for now.)
         status->outbounds += QJsonObject{
             {"type", "direct"},
             {"tag", "direct"},
@@ -525,12 +538,6 @@ namespace WaslaGui {
             {"type", "block"},
             {"tag", "block"},
         };
-        if (!status->forTest) {
-            status->outbounds += QJsonObject{
-                {"type", "dns"},
-                {"tag", "dns-out"},
-            };
-        }
 
         // custom inbound
         if (!status->forTest) QJSONARRAY_ADD(status->inbounds, QString2QJsonObject(dataStore->custom_inbound)["inbounds"].toArray())
@@ -694,11 +701,11 @@ namespace WaslaGui {
 
         // Routing
 
-        // dns hijack
+        // dns hijack (the dns outbound was removed in 1.13)
         if (!status->forTest) {
             status->routingRules += QJsonObject{
                 {"protocol", "dns"},
-                {"outbound", "dns-out"},
+                {"action", "hijack-dns"},
             };
         }
 
@@ -762,36 +769,70 @@ namespace WaslaGui {
             }
         }
 
-        // geopath
-        auto geoip = FindCoreAsset("geoip.db");
-        auto geosite = FindCoreAsset("geosite.db");
-        if (geoip.isEmpty()) status->result->error = +"geoip.db not found";
-        if (geosite.isEmpty()) status->result->error = +"geosite.db not found";
+        // Rule-sets for the geoip:/geosite: items translated by make_rule
+        // (local .srs files shipped with the app; geoip/geosite databases
+        // were removed in 1.12). A referenced set without a file is a hard
+        // error, like the old missing geoip.db check.
+        QJsonArray ruleSetArr;
+        for (const auto &tag: status->usedRuleSets) {
+            auto path = FindCoreAsset(tag + ".srs");
+            if (path.isEmpty()) {
+                status->result->error = tag + ".srs not found";
+                return;
+            }
+            ruleSetArr += QJsonObject{
+                {"type", "local"},
+                {"tag", tag},
+                {"format", "binary"},
+                {"path", path},
+            };
+        }
 
         // final add routing rule
         auto routingRules = QString2QJsonObject(dataStore->routing->custom)["rules"].toArray();
         if (status->forTest) routingRules = {};
         if (!status->forTest) QJSONARRAY_ADD(routingRules, QString2QJsonObject(dataStore->custom_route_global)["rules"].toArray())
         QJSONARRAY_ADD(routingRules, status->routingRules)
+        // Sniff/resolve first overall: they must run before any
+        // domain-matching rule (custom rules included) to be useful.
+        // This replaces the removed inbound sniff/domain_strategy fields.
+        // NOTE: sniff_override_destination (FOR_DESTINATION) has no
+        // equivalent in the 1.14 rule actions — sniffing is routing-only
+        // now; the destination is no longer overridden with the sniffed
+        // domain.
+        if (!status->sniffInbounds.isEmpty()) {
+            QJsonArray headRules;
+            auto domainStrategy = dataStore->routing->domain_strategy;
+            if (!domainStrategy.isEmpty() && domainStrategy != "AsIs") {
+                headRules += QJsonObject{
+                    {"inbound", QList2QJsonArray(status->sniffInbounds)},
+                    {"action", "resolve"},
+                    {"strategy", domainStrategy},
+                };
+            }
+            headRules += QJsonObject{
+                {"inbound", QList2QJsonArray(status->sniffInbounds)},
+                {"action", "sniff"},
+            };
+            QJsonArray newRules = headRules;
+            QJSONARRAY_ADD(newRules, routingRules)
+            routingRules = newRules;
+        }
         auto routeObj = QJsonObject{
             {"rules", routingRules},
             {"auto_detect_interface", dataStore->spmode_vpn}, // TODO force enable?
-            {
-                "geoip",
-                QJsonObject{
-                    {"path", geoip},
-                },
-            },
-            {
-                "geosite",
-                QJsonObject{
-                    {"path", geosite},
-                },
-            }};
+        };
+        if (!ruleSetArr.isEmpty()) routeObj["rule_set"] = ruleSetArr;
+        // Replaces the removed {outbound:"any"} DNS rule: outbound server
+        // addresses are resolved through dns-direct (not the proxied
+        // remote DNS). Skipped for custom DNS objects, which may not
+        // define a dns-direct server.
+        if (!status->forTest && !dataStore->routing->use_dns_object) {
+            routeObj["default_domain_resolver"] = QJsonObject{{"server", "dns-direct"}};
+        }
         if (!status->forTest) routeObj["final"] = dataStore->routing->def_outbound;
         if (status->forExport) {
-            routeObj.remove("geoip");
-            routeObj.remove("geosite");
+            routeObj.remove("rule_set");
             routeObj.remove("auto_detect_interface");
         }
         status->result->coreConfig.insert("route", routeObj);
@@ -844,7 +885,8 @@ namespace WaslaGui {
         auto configFn = ":/wasla/vpn/sing-box-vpn.json";
         if (QFile::exists("vpn/sing-box-vpn.json")) configFn = "vpn/sing-box-vpn.json";
         auto config = ReadFileText(configFn)
-                          .replace("//%IPV6_ADDRESS%", dataStore->vpn_ipv6 ? R"("inet6_address": "fdfe:dcba:9876::1/126",)" : "")
+                          .replace("//%IPV6_ADDRESS%", dataStore->vpn_ipv6 ? R"(, "fdfe:dcba:9876::1/126")" : "")
+                          .replace("%DNS_DIRECT_SERVER%", QJsonObject2QString(BuildDnsServer("dns-direct", BOX_UNDERLYING_DNS, ""), false))
                           .replace("//%SOCKS_USER_PASS%", socks_user_pass)
                           .replace("//%PROCESS_NAME_RULE%", process_name_rule)
                           .replace("//%CIDR_RULE%", cidr_rule)
