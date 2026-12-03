@@ -4,7 +4,7 @@
 #include <QMenu>
 
 #include "3rdparty/qv2ray/v2/ui/QvAutoCompleteTextEdit.hpp"
-#include "main/NekoGui.hpp"
+#include "main/WaslaGui.hpp"
 
 QT_BEGIN_NAMESPACE
 namespace Ui {
@@ -37,8 +37,8 @@ private:
     Qv2ray::ui::widgets::AutoCompleteTextEdit *blockIPTxt;
     Qv2ray::ui::widgets::AutoCompleteTextEdit *proxyIPTxt;
     //
-    NekoGui::Routing routing_cn_lan = NekoGui::Routing(1);
-    NekoGui::Routing routing_global = NekoGui::Routing(0);
+    WaslaGui::Routing routing_cn_lan = WaslaGui::Routing(1);
+    WaslaGui::Routing routing_global = WaslaGui::Routing(0);
     //
     QString title_base;
     QString active_routing;
@@ -49,11 +49,11 @@ public slots:
 
     QList<QAction *> getBuiltInSchemes();
 
-    QAction *schemeToAction(const QString &name, const NekoGui::Routing &scheme);
+    QAction *schemeToAction(const QString &name, const WaslaGui::Routing &scheme);
 
-    void UpdateDisplayRouting(NekoGui::Routing *conf, bool qv);
+    void UpdateDisplayRouting(WaslaGui::Routing *conf, bool qv);
 
-    void SaveDisplayRouting(NekoGui::Routing *conf);
+    void SaveDisplayRouting(WaslaGui::Routing *conf);
 
     void on_load_save_clicked();
 };

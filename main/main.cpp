@@ -10,7 +10,7 @@
 #include <QThread>
 
 #include "3rdparty/RunGuard.hpp"
-#include "main/NekoGui.hpp"
+#include "main/WaslaGui.hpp"
 
 #include "ui/mainwindow_interface.h"
 
@@ -48,7 +48,7 @@ void loadTranslate(const QString& locale) {
     }
 }
 
-#define LOCAL_SERVER_PREFIX "nekoraylocalserver-"
+#define LOCAL_SERVER_PREFIX "waslalocalserver-"
 
 int main(int argc, char* argv[]) {
     // Core dump
@@ -78,32 +78,32 @@ int main(int argc, char* argv[]) {
 #endif
 
     // Flags
-    NekoGui::dataStore->argv = QApplication::arguments();
-    if (NekoGui::dataStore->argv.contains("-many")) NekoGui::dataStore->flag_many = true;
-    if (NekoGui::dataStore->argv.contains("-appdata")) {
-        NekoGui::dataStore->flag_use_appdata = true;
-        int appdataIndex = NekoGui::dataStore->argv.indexOf("-appdata");
-        if (NekoGui::dataStore->argv.size() > appdataIndex + 1 && !NekoGui::dataStore->argv.at(appdataIndex + 1).startsWith("-")) {
-            NekoGui::dataStore->appdataDir = NekoGui::dataStore->argv.at(appdataIndex + 1);
+    WaslaGui::dataStore->argv = QApplication::arguments();
+    if (WaslaGui::dataStore->argv.contains("-many")) WaslaGui::dataStore->flag_many = true;
+    if (WaslaGui::dataStore->argv.contains("-appdata")) {
+        WaslaGui::dataStore->flag_use_appdata = true;
+        int appdataIndex = WaslaGui::dataStore->argv.indexOf("-appdata");
+        if (WaslaGui::dataStore->argv.size() > appdataIndex + 1 && !WaslaGui::dataStore->argv.at(appdataIndex + 1).startsWith("-")) {
+            WaslaGui::dataStore->appdataDir = WaslaGui::dataStore->argv.at(appdataIndex + 1);
         }
     }
-    if (NekoGui::dataStore->argv.contains("-tray")) NekoGui::dataStore->flag_tray = true;
-    if (NekoGui::dataStore->argv.contains("-debug")) NekoGui::dataStore->flag_debug = true;
-    if (NekoGui::dataStore->argv.contains("-flag_restart_tun_on")) NekoGui::dataStore->flag_restart_tun_on = true;
-    if (NekoGui::dataStore->argv.contains("-flag_reorder")) NekoGui::dataStore->flag_reorder = true;
-#ifdef NKR_CPP_USE_APPDATA
-    NekoGui::dataStore->flag_use_appdata = true; // Example: Package & MacOS
+    if (WaslaGui::dataStore->argv.contains("-tray")) WaslaGui::dataStore->flag_tray = true;
+    if (WaslaGui::dataStore->argv.contains("-debug")) WaslaGui::dataStore->flag_debug = true;
+    if (WaslaGui::dataStore->argv.contains("-flag_restart_tun_on")) WaslaGui::dataStore->flag_restart_tun_on = true;
+    if (WaslaGui::dataStore->argv.contains("-flag_reorder")) WaslaGui::dataStore->flag_reorder = true;
+#ifdef WASLA_CPP_USE_APPDATA
+    WaslaGui::dataStore->flag_use_appdata = true; // Example: Package & MacOS
 #endif
-#ifdef NKR_CPP_DEBUG
-    NekoGui::dataStore->flag_debug = true;
+#ifdef WASLA_CPP_DEBUG
+    WaslaGui::dataStore->flag_debug = true;
 #endif
 
     // dirs & clean
     auto wd = QDir(QApplication::applicationDirPath());
-    if (NekoGui::dataStore->flag_use_appdata) {
-        QApplication::setApplicationName("nekoray");
-        if (!NekoGui::dataStore->appdataDir.isEmpty()) {
-            wd.setPath(NekoGui::dataStore->appdataDir);
+    if (WaslaGui::dataStore->flag_use_appdata) {
+        QApplication::setApplicationName("wasla");
+        if (!WaslaGui::dataStore->appdataDir.isEmpty()) {
+            wd.setPath(WaslaGui::dataStore->appdataDir);
         } else {
             wd.setPath(QStandardPaths::writableLocation(QStandardPaths::AppConfigLocation));
         }
@@ -122,10 +122,10 @@ int main(int argc, char* argv[]) {
     DS_cores->start();
 
     // RunGuard
-    RunGuard guard("nekoray" + wd.absolutePath());
+    RunGuard guard("wasla" + wd.absolutePath());
     quint64 guard_data_in = GetRandomUint64();
     quint64 guard_data_out = 0;
-    if (!NekoGui::dataStore->flag_many && !guard.tryToRun(&guard_data_in)) {
+    if (!WaslaGui::dataStore->flag_many && !guard.tryToRun(&guard_data_in)) {
         // Some Good System
         if (guard.isAnotherRunning(&guard_data_out)) {
             // Wake up a running instance
@@ -140,7 +140,7 @@ int main(int argc, char* argv[]) {
             return 0;
         }
         // Some Bad System
-        QMessageBox::warning(nullptr, "NekoGui", "RunGuard disallow to run, use -many to force start.");
+        QMessageBox::warning(nullptr, "WaslaGui", "RunGuard disallow to run, use -many to force start.");
         return 0;
     }
     MF_release_runguard = [&] { guard.release(); };
@@ -148,7 +148,7 @@ int main(int argc, char* argv[]) {
 // icons
 #if (QT_VERSION >= QT_VERSION_CHECK(5, 11, 0))
     QIcon::setFallbackSearchPaths(QStringList{
-        ":/neko",
+        ":/wasla",
         ":/icon",
     });
 #endif
@@ -176,33 +176,33 @@ int main(int argc, char* argv[]) {
     }
 
     // Load dataStore
-    switch (NekoGui::coreType) {
-        case NekoGui::CoreType::SING_BOX:
-            NekoGui::dataStore->fn = "groups/nekobox.json";
+    switch (WaslaGui::coreType) {
+        case WaslaGui::CoreType::SING_BOX:
+            WaslaGui::dataStore->fn = "groups/wasla.json";
             break;
         default:
             MessageBoxWarning("Error", "Unknown coreType.");
             return 0;
     }
-    auto isLoaded = NekoGui::dataStore->Load();
+    auto isLoaded = WaslaGui::dataStore->Load();
     if (!isLoaded) {
-        NekoGui::dataStore->Save();
+        WaslaGui::dataStore->Save();
     }
 
     // Datastore & Flags
-    if (NekoGui::dataStore->start_minimal) NekoGui::dataStore->flag_tray = true;
+    if (WaslaGui::dataStore->start_minimal) WaslaGui::dataStore->flag_tray = true;
 
     // load routing
-    NekoGui::dataStore->routing = std::make_unique<NekoGui::Routing>();
-    NekoGui::dataStore->routing->fn = ROUTES_PREFIX + NekoGui::dataStore->active_routing;
-    isLoaded = NekoGui::dataStore->routing->Load();
+    WaslaGui::dataStore->routing = std::make_unique<WaslaGui::Routing>();
+    WaslaGui::dataStore->routing->fn = ROUTES_PREFIX + WaslaGui::dataStore->active_routing;
+    isLoaded = WaslaGui::dataStore->routing->Load();
     if (!isLoaded) {
-        NekoGui::dataStore->routing->Save();
+        WaslaGui::dataStore->routing->Save();
     }
 
     // Translate
     QString locale;
-    switch (NekoGui::dataStore->language) {
+    switch (WaslaGui::dataStore->language) {
         case 1: // English
             break;
         case 2:

@@ -30,7 +30,7 @@ func main() {
 				time.Sleep(time.Second)
 				Updater()
 				// 3. start
-				exec.Command("./nekobox.exe").Start()
+				exec.Command("./wasla.exe").Start()
 			} else {
 				// 1. main prog quit and run "updater.exe"
 				Copy("./updater.exe", "./updater.old")
@@ -40,10 +40,10 @@ func main() {
 			// 1. update files
 			Updater()
 			// 2. start
-			if os.Getenv("NKR_FROM_LAUNCHER") == "1" {
+			if os.Getenv("WASLA_FROM_LAUNCHER") == "1" {
 				Launcher()
 			} else {
-				exec.Command("./nekobox").Start()
+				exec.Command("./wasla").Start()
 			}
 		}
 		return

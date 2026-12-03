@@ -4,7 +4,7 @@
 #include <QDir>
 
 #include "3rdparty/fix_old_qt.h"
-#include "main/NekoGui.hpp"
+#include "main/WaslaGui.hpp"
 
 // macOS headers (possibly OBJ-c)
 #if defined(Q_OS_MACOS)
@@ -170,8 +170,8 @@ void AutoRun_SetEnabled(bool enable) {
     QString desktopFileLocation = userAutoStartPath + appName + QLatin1String(".desktop");
     QStringList appCmdList;
 
-    // nekoray: launcher
-    if (qEnvironmentVariable("NKR_FROM_LAUNCHER") == "1") {
+    // wasla: launcher
+    if (qEnvironmentVariable("WASLA_FROM_LAUNCHER") == "1") {
         appCmdList << QApplication::applicationDirPath() + "/launcher"
                    << "--";
     } else {
@@ -184,7 +184,7 @@ void AutoRun_SetEnabled(bool enable) {
 
     appCmdList << "-tray";
 
-    if (NekoGui::dataStore->flag_use_appdata) {
+    if (WaslaGui::dataStore->flag_use_appdata) {
         appCmdList << "-appdata";
     }
 

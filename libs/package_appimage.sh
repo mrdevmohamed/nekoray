@@ -3,8 +3,8 @@ set -Eeuo pipefail
 
 APPIMAGETOOL_URL="https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage"
 APPIMAGETOOL="appimagetool-x86_64.AppImage"
-APPDIR="nekobox.AppDir"
-OUTPUT="nekobox-x86_64.AppImage"
+APPDIR="wasla.AppDir"
+OUTPUT="wasla-x86_64.AppImage"
 
 cleanup() {
     rm -f "${APPIMAGETOOL}"
@@ -20,11 +20,11 @@ cp -a linux64 "${APPDIR}"
 # Prepare the AppImage desktop entry and launcher.
 rm -f "${APPDIR}/launcher"
 
-cat > "${APPDIR}/nekobox.desktop" <<'EOF'
+cat > "${APPDIR}/wasla.desktop" <<'EOF'
 [Desktop Entry]
-Name=nekobox
-Exec=echo "nekobox started"
-Icon=nekobox
+Name=Wasla
+Exec=echo "wasla started"
+Icon=wasla
 Type=Application
 Categories=Network
 EOF
@@ -32,8 +32,8 @@ EOF
 cat > "${APPDIR}/AppRun" <<'EOF'
 #!/bin/bash
 echo "PATH: ${PATH}"
-echo "nekobox running on: $APPDIR"
-LD_LIBRARY_PATH=${APPDIR}/usr/lib QT_PLUGIN_PATH=${APPDIR}/usr/plugins ${APPDIR}/nekobox -appdata "$@"
+echo "wasla running on: $APPDIR"
+LD_LIBRARY_PATH=${APPDIR}/usr/lib QT_PLUGIN_PATH=${APPDIR}/usr/plugins ${APPDIR}/wasla -appdata "$@"
 EOF
 
 chmod +x "${APPDIR}/AppRun"

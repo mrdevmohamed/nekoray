@@ -1,34 +1,32 @@
-# NekoRay (Faseela-maintained fork)
+# Wasla (وصلة)
 
 Qt-based cross-platform GUI proxy configuration manager (backend: sing-box).
 Supports Windows / Linux.
 
-> **Fork status:** this repository is a maintained fork of
-> [MatsuriDayo/nekoray](https://github.com/MatsuriDayo/nekoray) `4.0.1`
-> (2024-12-12). Upstream is archived and no longer maintained
-> ("不再维护，自寻替代品" — "no longer maintained, find an alternative").
-> This fork exists to keep the client buildable and usable for
+> Wasla is the independently maintained continuation of NekoRay `4.0.1`
+> (MatsuriDayo/nekoray, archived and unmaintained since December 2024),
+> rebranded from NekoRay in 2026. The application code is still
+> originally based on NekoRay 4.0.1 (2024-12-12); the core dependencies
+> are still the upstream-pinned ones and will be replaced in a later
+> migration. Wasla exists to keep the client buildable and usable for
 > [Faseela](https://github.com/mrdevmohamed/faseela).
-> Current phase is foundation work (CI, release workflow, build docs) —
-> the application code itself is still upstream `4.0.1` unchanged.
 > See [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) for the current state
 > and build instructions.
 
 ## Download
 
 Prebuilt binaries are published under this repository's
-[Releases](https://github.com/mrdevmohamed/nekoray/releases) as portable
+[Releases](https://github.com/mrdevmohamed/wasla/releases) as portable
 archives — no installer. Download, extract, and run.
 
-The current release (`v1.0.0`) is a rebuild of upstream `4.0.1`
-with the fixed CI/release workflow. Available assets:
+Releases are built by the `build-wasla-cmake` workflow. Assets:
 
-- `nekoray-4.0.1-2024-12-12-linux-x64.AppImage`
-- `nekoray-4.0.1-2024-12-12-debian-x64.deb`
-- `nekoray-4.0.1-2024-12-12-linux64.zip`
-- `nekoray-4.0.1-2024-12-12-windows64.zip`
+- `wasla-4.0.1-2024-12-12-linux-x64.AppImage`
+- `wasla-4.0.1-2024-12-12-debian-x64.deb`
+- `wasla-4.0.1-2024-12-12-linux64.zip`
+- `wasla-4.0.1-2024-12-12-windows64.zip`
 
-Do **not** use the upstream MatsuriDayo releases or download badges:
+Do **not** use the upstream MatsuriDayo releases:
 upstream is unmaintained since December 2024.
 
 ## Proxy protocols
@@ -64,11 +62,11 @@ See [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) for the supported build
 
 ```sh
 sudo apt-get install cmake ninja-build g++ qt6-base-dev qt6-svg-dev qt6-tools-dev qt6-tools-dev-tools
-cmake -S . -B build -G Ninja -DQT_VERSION_MAJOR=6 -DNKR_NO_EXTERNAL=ON -DCMAKE_BUILD_TYPE=Release
+cmake -S . -B build -G Ninja -DQT_VERSION_MAJOR=6 -DWASLA_NO_EXTERNAL=ON -DCMAKE_BUILD_TYPE=Release
 cmake --build build --parallel
 ```
 
-`NKR_NO_EXTERNAL=ON` disables optional integrations (gRPC/protobuf,
+`WASLA_NO_EXTERNAL=ON` disables optional integrations (gRPC/protobuf,
 yaml-cpp, ZXing, QHotkey) — it is a smoke build, not the full release
 configuration. Full build docs: [docs/Build_Linux.md](docs/Build_Linux.md),
 [docs/Build_Windows.md](docs/Build_Windows.md),
@@ -76,11 +74,12 @@ configuration. Full build docs: [docs/Build_Linux.md](docs/Build_Linux.md),
 
 ## Faseela
 
-Faseela ships Nekoray as an optional networking package
-(`recipes/networking/nekoray` in
+Faseela ships this client as an optional networking package (currently
+under its old recipe name `nekoray` in
 [mrdevmohamed/faseela-repo](https://github.com/mrdevmohamed/faseela-repo)).
 That recipe currently repacks the upstream AppImage as a transitional
-measure until this fork publishes its own complete Linux bundle.
+measure until Wasla publishes its own complete Linux bundle; moving the
+recipe to build from this repository is a follow-up step.
 
 ## Donations
 

@@ -1,9 +1,9 @@
-在 Linux 下编译 Nekoray
+在 Linux 下编译 Wasla
 
 ## git clone 源码
 
 ```
-git clone https://github.com/MatsuriDayo/nekoray.git --recursive
+git clone https://github.com/mrdevmohamed/wasla.git --recursive
 ```
 
 ## 简单编译法
@@ -22,9 +22,9 @@ cmake -GNinja ..
 ninja
 ```
 
-编译完成后得到 `nekobox`
+编译完成后得到 `wasla`
 
-解压 Release 的压缩包，替换其中的 `nekobox`，删除 `launcher` 即可使用。
+解压 Release 的压缩包，替换其中的 `wasla`，删除 `launcher` 即可使用。
 
 ## 复杂编译法
 
@@ -33,18 +33,18 @@ ninja
 | CMake 参数          | 默认值               | 含义                    |
 |-------------------|-------------------|-----------------------|
 | QT_VERSION_MAJOR  | 5                 | QT版本                  |
-| NKR_NO_EXTERNAL   |                   | 不包含外部 C/C++ 依赖 (以下所有) |
-| NKR_NO_YAML       |                   | 不包含 yaml-cpp          |
-| NKR_NO_QHOTKEY    |                   | 不包含 qhotkey           |
-| NKR_NO_ZXING      |                   | 不包含 zxing             |
-| NKR_NO_GRPC       |                   | 不包含 gRPC              |
-| NKR_PACKAGE       |                   | 编译 package 版本 (aur)   |
-| NKR_LIBS          | ./libs/deps/built | 依赖搜索目录                |
-| NKR_DISABLE_LIBS  |                   | 禁用 NKR_LIBS           |
+| WASLA_NO_EXTERNAL   |                   | 不包含外部 C/C++ 依赖 (以下所有) |
+| WASLA_NO_YAML       |                   | 不包含 yaml-cpp          |
+| WASLA_NO_QHOTKEY    |                   | 不包含 qhotkey           |
+| WASLA_NO_ZXING      |                   | 不包含 zxing             |
+| WASLA_NO_GRPC       |                   | 不包含 gRPC              |
+| WASLA_PACKAGE       |                   | 编译 package 版本 (aur)   |
+| WASLA_LIBS          | ./libs/deps/built | 依赖搜索目录                |
+| WASLA_DISABLE_LIBS  |                   | 禁用 WASLA_LIBS           |
 
-1. `NKR_LIBS` 的值会被追加到 `CMAKE_PREFIX_PATH`
-2. `NKR_PACKAGE` 打开后，`NKR_LIBS` 的默认值为 `./libs/deps/package` ，具体依赖请看 `build_deps_all.sh`
-3. `NKR_PACKAGE` 打开后，应用将使用 appdata 目录存放配置，自动更新等功能将被禁用。
+1. `WASLA_LIBS` 的值会被追加到 `CMAKE_PREFIX_PATH`
+2. `WASLA_PACKAGE` 打开后，`WASLA_LIBS` 的默认值为 `./libs/deps/package` ，具体依赖请看 `build_deps_all.sh`
+3. `WASLA_PACKAGE` 打开后，应用将使用 appdata 目录存放配置，自动更新等功能将被禁用。
 
 ### C++ 部分
 
@@ -69,7 +69,7 @@ cmake -GNinja ..
 ninja
 ```
 
-编译完成后得到 `nekobox`
+编译完成后得到 `wasla`
 
 ### Go 部分编译
 

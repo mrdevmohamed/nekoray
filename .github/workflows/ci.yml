@@ -81,7 +81,7 @@ jobs:
         run: >
           cmake -S . -B build -G Ninja
           -DQT_VERSION_MAJOR=6
-          -DNKR_NO_EXTERNAL=ON
+          -DWASLA_NO_EXTERNAL=ON
           -DCMAKE_BUILD_TYPE=Release
 
       - name: Build Qt application

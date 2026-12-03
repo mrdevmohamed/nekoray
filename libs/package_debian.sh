@@ -16,44 +16,44 @@ if [[ ! "${debian_version}" =~ ^[0-9][A-Za-z0-9.+:~-]*$ ]]; then
     exit 2
 fi
 
-mkdir -p nekoray/DEBIAN
-mkdir -p nekoray/opt
-cp -r linux64 nekoray/opt/
-mv nekoray/opt/linux64 nekoray/opt/nekoray
-rm -rf nekoray/opt/nekoray/usr
-rm nekoray/opt/nekoray/launcher
+mkdir -p wasla/DEBIAN
+mkdir -p wasla/opt
+cp -r linux64 wasla/opt/
+mv wasla/opt/linux64 wasla/opt/wasla
+rm -rf wasla/opt/wasla/usr
+rm wasla/opt/wasla/launcher
 
 # basic
-cat >nekoray/DEBIAN/control <<-EOF
-Package: nekoray
+cat >wasla/DEBIAN/control <<-EOF
+Package: wasla
 Version: ${debian_version}
 Architecture: amd64
-Maintainer: MatsuriDayo nekoha_matsuri@protonmail.com
+Maintainer: mrdevmohamed
 Depends: libxcb-xinerama0, libqt5core5a, libqt5gui5, libqt5network5, libqt5widgets5, libqt5svg5, libqt5x11extras5, desktop-file-utils
 Description: Qt based cross-platform GUI proxy configuration manager (backend: v2ray / sing-box)
 EOF
 
-cat >nekoray/DEBIAN/postinst <<-EOF
-if [ ! -s /usr/share/applications/nekoray.desktop ]; then
-    cat >/usr/share/applications/nekoray.desktop<<-END
+cat >wasla/DEBIAN/postinst <<-EOF
+if [ ! -s /usr/share/applications/wasla.desktop ]; then
+    cat >/usr/share/applications/wasla.desktop<<-END
 [Desktop Entry]
-Name=nekoray
+Name=Wasla
 Comment=Qt based cross-platform GUI proxy configuration manager (backend: sing-box)
-Exec=sh -c "PATH=/opt/nekoray:\\$PATH /opt/nekoray/nekobox -appdata"
-Icon=/opt/nekoray/nekobox.png
+Exec=sh -c "PATH=/opt/wasla:\\$PATH /opt/wasla/wasla -appdata"
+Icon=/opt/wasla/wasla.png
 Terminal=false
 Type=Application
 Categories=Network;Application;
 END
 fi
 
-setcap cap_net_admin=ep /opt/nekoray/nekobox_core
+setcap cap_net_admin=ep /opt/wasla/wasla_core
 
 update-desktop-database
 EOF
 
-sudo chmod 0755 nekoray/DEBIAN/postinst
+sudo chmod 0755 wasla/DEBIAN/postinst
 
 # desktop && PATH
 
-sudo dpkg-deb -Zxz --build nekoray
+sudo dpkg-deb -Zxz --build wasla

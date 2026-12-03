@@ -13,12 +13,12 @@ import (
 )
 
 func main() {
-	fmt.Println("sing-box:", constant.Version, "NekoBox:", neko_common.Version_neko)
+	fmt.Println("sing-box:", constant.Version, "Wasla:", neko_common.Version_neko)
 	fmt.Println()
 
-	// nekobox_core
-	if len(os.Args) > 1 && os.Args[1] == "nekobox" {
-		neko_common.RunMode = neko_common.RunMode_NekoBox_Core
+	// wasla_core
+	if len(os.Args) > 1 && os.Args[1] == "wasla" {
+		neko_common.RunMode = neko_common.RunMode_NekoBox_Core // libneko enum name (Phase 3)
 		grpc_server.RunCore(setupCore, &server{})
 		return
 	}

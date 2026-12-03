@@ -40,14 +40,14 @@ if [[ "${GOOS}" != "darwin" ]]; then
     fi
 fi
 
-#### Go: nekobox_core ####
-core_binary="nekobox_core"
+#### Go: wasla_core ####
+core_binary="wasla_core"
 if [[ "${GOOS}" == "windows" ]]; then
-    core_binary="nekobox_core.exe"
+    core_binary="wasla_core.exe"
 fi
 
 (
-    cd "${SRC_ROOT}/go/cmd/nekobox_core"
+    cd "${SRC_ROOT}/go/cmd/wasla_core"
     go build -v -trimpath \
         -ldflags="-w -s -X github.com/matsuridayo/libneko/neko_common.Version_neko=${version_standalone}" \
         -tags="with_clash_api,with_gvisor,with_quic,with_wireguard,with_utls,with_ech" \

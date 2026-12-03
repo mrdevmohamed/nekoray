@@ -78,8 +78,8 @@ class RepositoryIntegrityTests(unittest.TestCase):
             self.assertIn(name, source_script)
 
     def test_release_version_is_not_empty(self) -> None:
-        version = (ROOT / "nekoray_version.txt").read_text(encoding="utf-8").strip()
-        self.assertTrue(version, "nekoray_version.txt must contain a version")
+        version = (ROOT / "wasla_version.txt").read_text(encoding="utf-8").strip()
+        self.assertTrue(version, "wasla_version.txt must contain a version")
 
     def test_ci_covers_linux_and_windows(self) -> None:
         workflow = (ROOT / ".github" / "workflows" / "ci.yml").read_text(
@@ -90,7 +90,7 @@ class RepositoryIntegrityTests(unittest.TestCase):
         self.assertIn("cmake --build build", workflow)
 
     def test_release_workflow_uses_supported_actions_and_runners(self) -> None:
-        workflow = (ROOT / ".github" / "workflows" / "build-nekoray-cmake.yml").read_text(
+        workflow = (ROOT / ".github" / "workflows" / "build-wasla-cmake.yml").read_text(
             encoding="utf-8"
         )
         self.assertIn("actions/checkout@v7", workflow)

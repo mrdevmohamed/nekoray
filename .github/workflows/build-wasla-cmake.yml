@@ -1,4 +1,4 @@
-name: Nekoray build matrix - cmake
+name: Wasla build matrix - cmake
 
 on:
   workflow_dispatch:
@@ -59,7 +59,7 @@ jobs:
       - name: Uploading Artifact
         uses: actions/upload-artifact@v7
         with:
-          name: NekoRay-${{ github.sha }}-Common-${{ matrix.cross_os }}-${{ matrix.cross_arch }}
+          name: Wasla-${{ github.sha }}-Common-${{ matrix.cross_os }}-${{ matrix.cross_arch }}
           path: artifacts.tgz
   build-cpp:
     strategy:
@@ -113,8 +113,8 @@ jobs:
         if: steps.cache-deps.outputs.cache-hit != 'true' && matrix.platform == 'ubuntu-24.04'
         run: |
           docker run --rm \
-            -v $PWD:/nekoray \
-            -w /nekoray \
+            -v $PWD:/wasla \
+            -w /wasla \
             ghcr.io/matsuridayo/debian10-qt5:20230131 \
             bash -c "./libs/build_deps_all.sh"
       # ========================================================================================================= Generate MakeFile and Build
@@ -138,8 +138,8 @@ jobs:
         if: matrix.platform == 'ubuntu-24.04'
         run: |
           docker run --rm \
-            -v $PWD:/nekoray \
-            -w /nekoray \
+            -v $PWD:/wasla \
+            -w /wasla \
             ghcr.io/matsuridayo/debian10-qt5:20230131 \
             bash -c "mkdir build && pushd build && cmake -GNinja -DCMAKE_BUILD_TYPE=Release .. && ninja && popd &&./libs/deploy_linux64.sh"
       # ========================================================================================================= Deployments
@@ -149,7 +149,7 @@ jobs:
       - name: Uploading Artifact
         uses: actions/upload-artifact@v7
         with:
-          name: NekoRay-${{ github.sha }}-${{ matrix.platform }}-${{ matrix.arch }}-Qt${{ matrix.qt_version }}
+          name: Wasla-${{ github.sha }}-${{ matrix.platform }}-${{ matrix.arch }}-Qt${{ matrix.qt_version }}
           path: artifacts.tgz
   publish:
     name: Pack & Publish Release
@@ -180,13 +180,13 @@ jobs:
           cp -r public_res/* windows64
           rm -rf public_res *.pdb
           ####
-          mv linux64 nekoray
-          zip -r $version_standalone-linux64.zip nekoray
-          rm -rf nekoray
+          mv linux64 wasla
+          zip -r $version_standalone-linux64.zip wasla
+          rm -rf wasla
           ####
-          mv windows64 nekoray
-          zip -r $version_standalone-windows64.zip nekoray
-          rm -rf nekoray
+          mv windows64 wasla
+          zip -r $version_standalone-windows64.zip wasla
+          rm -rf wasla
       - name: Pack Debian
         run: |
           source libs/env_deploy.sh
@@ -195,8 +195,8 @@ jobs:
           cp -r public_res/* linux64
           ####
           bash ../libs/package_debian.sh ${{ github.event.inputs.tag }}
-          mv nekoray.deb $version_standalone-debian-x64.deb
-          sudo rm -rf nekoray
+          mv wasla.deb $version_standalone-debian-x64.deb
+          sudo rm -rf wasla
       - name: Pack AppImage
         run: |
           source libs/env_deploy.sh
@@ -205,7 +205,7 @@ jobs:
           cp -r public_res/* linux64
           ####
           bash ../libs/package_appimage.sh
-          mv nekobox-x86_64.AppImage $version_standalone-linux-x64.AppImage
+          mv wasla-x86_64.AppImage $version_standalone-linux-x64.AppImage
       - name: Clean Up
         run: |
           cd deployment

@@ -9,13 +9,13 @@
 #include <QJsonDocument>
 #include <QElapsedTimer>
 
-namespace NekoGui_traffic {
+namespace WaslaGui_traffic {
 
     TrafficLooper *trafficLooper = new TrafficLooper;
     QElapsedTimer elapsedTimer;
 
     TrafficData *TrafficLooper::update_stats(TrafficData *item) {
-#ifndef NKR_NO_GRPC
+#ifndef WASLA_NO_GRPC
         // last update
         auto now = elapsedTimer.elapsed();
         auto interval = now - item->last_update;
@@ -23,8 +23,8 @@ namespace NekoGui_traffic {
         if (interval <= 0) return nullptr;
 
         // query
-        auto uplink = NekoGui_rpc::defaultClient->QueryStats(item->tag, "uplink");
-        auto downlink = NekoGui_rpc::defaultClient->QueryStats(item->tag, "downlink");
+        auto uplink = WaslaGui_rpc::defaultClient->QueryStats(item->tag, "uplink");
+        auto downlink = WaslaGui_rpc::defaultClient->QueryStats(item->tag, "downlink");
 
         // add diff
         item->downlink += downlink;
@@ -44,8 +44,8 @@ namespace NekoGui_traffic {
     }
 
     QJsonArray TrafficLooper::get_connection_list() {
-#ifndef NKR_NO_GRPC
-        auto str = NekoGui_rpc::defaultClient->ListConnections();
+#ifndef WASLA_NO_GRPC
+        auto str = WaslaGui_rpc::defaultClient->ListConnections();
         QJsonDocument jsonDocument = QJsonDocument::fromJson(str.c_str());
         return jsonDocument.array();
 #else
@@ -79,10 +79,10 @@ namespace NekoGui_traffic {
     void TrafficLooper::Loop() {
         elapsedTimer.start();
         while (true) {
-            auto sleep_ms = NekoGui::dataStore->traffic_loop_interval;
+            auto sleep_ms = WaslaGui::dataStore->traffic_loop_interval;
             if (sleep_ms < 500 || sleep_ms > 5000) sleep_ms = 1000;
             QThread::msleep(sleep_ms);
-            if (NekoGui::dataStore->traffic_loop_interval == 0) continue; // user disabled
+            if (WaslaGui::dataStore->traffic_loop_interval == 0) continue; // user disabled
 
             // profile start and stop
             if (!loop_enabled) {
@@ -109,7 +109,7 @@ namespace NekoGui_traffic {
 
             // do conn list update
             QJsonArray conn_list;
-            if (NekoGui::dataStore->connection_statistics) {
+            if (WaslaGui::dataStore->connection_statistics) {
                 conn_list = get_connection_list();
             }
 
@@ -125,11 +125,11 @@ namespace NekoGui_traffic {
                     if (item->id < 0) continue;
                     m->refresh_proxy_list(item->id);
                 }
-                if (NekoGui::dataStore->connection_statistics) {
+                if (WaslaGui::dataStore->connection_statistics) {
                     m->refresh_connection_list(conn_list);
                 }
             });
         }
     }
 
-} // namespace NekoGui_traffic
+} // namespace WaslaGui_traffic

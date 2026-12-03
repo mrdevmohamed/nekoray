@@ -1,5 +1,5 @@
-#ifndef NEKORAY_DIALOG_VPN_SETTINGS_H
-#define NEKORAY_DIALOG_VPN_SETTINGS_H
+#ifndef WASLA_DIALOG_VPN_SETTINGS_H
+#define WASLA_DIALOG_VPN_SETTINGS_H
 
 #include <QDialog>
 
@@ -27,4 +27,4 @@ public slots:
     void on_troubleshooting_clicked();
 };
 
-#endif // NEKORAY_DIALOG_VPN_SETTINGS_H
+#endif // WASLA_DIALOG_VPN_SETTINGS_H

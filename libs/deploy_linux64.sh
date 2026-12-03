@@ -9,11 +9,11 @@ rm -rf -- "${DEST}"
 mkdir -p -- "${DEST}"
 
 #### Copy binary ####
-if [[ ! -f "${BUILD}/nekobox" ]]; then
-    printf 'error: C++ executable is missing: %s\n' "${BUILD}/nekobox" >&2
+if [[ ! -f "${BUILD}/wasla" ]]; then
+    printf 'error: C++ executable is missing: %s\n' "${BUILD}/wasla" >&2
     exit 1
 fi
-cp -- "${BUILD}/nekobox" "${DEST}/"
+cp -- "${BUILD}/wasla" "${DEST}/"
 
 #### Download and unpack the pinned Qt runtime bundle ####
 WORK_DIR="$(mktemp -d)"

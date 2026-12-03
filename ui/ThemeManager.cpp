@@ -81,6 +81,6 @@ void ThemeManager::ApplyTheme(const QString &theme) {
     };
     internal();
 
-    auto nekoray_css = ReadFileText(":/neko/neko.css");
-    qApp->setStyleSheet(qApp->styleSheet().append("\n").append(nekoray_css));
+    auto wasla_css = ReadFileText(":/wasla/wasla.css");
+    qApp->setStyleSheet(qApp->styleSheet().append("\n").append(wasla_css));
 }

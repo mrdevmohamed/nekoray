@@ -257,8 +257,8 @@
         <translation>لینک های اشتراک گذاری نمایه را کپی کنید</translation>
     </message>
     <message>
-        <source>Copy profile share links (Neko Links)</source>
-        <translation>لینک های اشتراک گذاری نمایه را کپی کنید (لینک های Neko)</translation>
+        <source>Copy profile share links (Wasla Links)</source>
+        <translation>لینک های اشتراک گذاری نمایه را کپی کنید (لینک های Wasla)</translation>
     </message>
     <message>
         <source>Warning</source>
@@ -694,7 +694,7 @@ For more information, see the document &quot;Configuration/DNS&quot;.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Whether blacklisted or whitelisted, your traffic will be handled by nekobox_core (sing-tun). This is NOT equal to &quot;process mode&quot; of some software.</source>
+        <source>Whether blacklisted or whitelisted, your traffic will be handled by wasla_core (sing-tun). This is NOT equal to &quot;process mode&quot; of some software.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -714,10 +714,10 @@ For more information, see the document &quot;Configuration/DNS&quot;.</source>
         <translation type="unfinished">عیب یابی</translation>
     </message>
     <message>
-        <source>If you have trouble starting VPN, you can force reset nekobox_core process here.
+        <source>If you have trouble starting VPN, you can force reset wasla_core process here.
 
 If still not working, see documentation for more information.
-https://matsuridayo.github.io/n-configuration/#vpn-tun</source>
+https://github.com/mrdevmohamed/wasla/tree/main/docs</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -734,7 +734,7 @@ https://matsuridayo.github.io/n-configuration/#vpn-tun</source>
     </message>
     <message>
         <source>Add a tun inbound to the profile startup, instead of using two processes.
-This needs to be run NekoBox with administrator privileges.</source>
+This needs to be run Wasla with administrator privileges.</source>
         <translation type="unfinished"></translation>
     </message>
 </context>
@@ -1271,8 +1271,8 @@ This needs to be run NekoBox with administrator privileges.</source>
         <translation>انتخاب همه</translation>
     </message>
     <message>
-        <source>Copy links of selected (Neko Links)</source>
-        <translation>کپی لینک های انتخاب شده (پیوندهای Neko)</translation>
+        <source>Copy links of selected (Wasla Links)</source>
+        <translation>کپی لینک های انتخاب شده (پیوندهای Wasla)</translation>
     </message>
     <message>
         <source>Copy links of selected</source>
@@ -1441,8 +1441,8 @@ End: %2</source>
         <translation type="unfinished">تنظیمات تغییر کرد</translation>
     </message>
     <message>
-        <source>Please run NekoBox as admin</source>
-        <translation type="unfinished">لطفا Nekobox را با مجوز ادمین اجرا کنید</translation>
+        <source>Please run Wasla as admin</source>
+        <translation type="unfinished">لطفا Wasla را با مجوز ادمین اجرا کنید</translation>
     </message>
     <message>
         <source>Restart Proxy</source>

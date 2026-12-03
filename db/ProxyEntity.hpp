@@ -1,10 +1,10 @@
 #pragma once
 
-#include "main/NekoGui.hpp"
+#include "main/WaslaGui.hpp"
 #include "db/traffic/TrafficData.hpp"
 #include "fmt/AbstractBean.hpp"
 
-namespace NekoGui_fmt {
+namespace WaslaGui_fmt {
     class SocksHttpBean;
 
     class ShadowSocksBean;
@@ -20,9 +20,9 @@ namespace NekoGui_fmt {
     class CustomBean;
 
     class ChainBean;
-}; // namespace NekoGui_fmt
+}; // namespace WaslaGui_fmt
 
-namespace NekoGui {
+namespace WaslaGui {
     class ProxyEntity : public JsonStore {
     public:
         QString type;
@@ -30,47 +30,47 @@ namespace NekoGui {
         int id = -1;
         int gid = 0;
         int latency = 0;
-        std::shared_ptr<NekoGui_fmt::AbstractBean> bean;
-        std::shared_ptr<NekoGui_traffic::TrafficData> traffic_data = std::make_shared<NekoGui_traffic::TrafficData>("");
+        std::shared_ptr<WaslaGui_fmt::AbstractBean> bean;
+        std::shared_ptr<WaslaGui_traffic::TrafficData> traffic_data = std::make_shared<WaslaGui_traffic::TrafficData>("");
 
         QString full_test_report;
 
-        ProxyEntity(NekoGui_fmt::AbstractBean *bean, const QString &type_);
+        ProxyEntity(WaslaGui_fmt::AbstractBean *bean, const QString &type_);
 
         [[nodiscard]] QString DisplayLatency() const;
 
         [[nodiscard]] QColor DisplayLatencyColor() const;
 
-        [[nodiscard]] NekoGui_fmt::ChainBean *ChainBean() const {
-            return (NekoGui_fmt::ChainBean *) bean.get();
+        [[nodiscard]] WaslaGui_fmt::ChainBean *ChainBean() const {
+            return (WaslaGui_fmt::ChainBean *) bean.get();
         };
 
-        [[nodiscard]] NekoGui_fmt::SocksHttpBean *SocksHTTPBean() const {
-            return (NekoGui_fmt::SocksHttpBean *) bean.get();
+        [[nodiscard]] WaslaGui_fmt::SocksHttpBean *SocksHTTPBean() const {
+            return (WaslaGui_fmt::SocksHttpBean *) bean.get();
         };
 
-        [[nodiscard]] NekoGui_fmt::ShadowSocksBean *ShadowSocksBean() const {
-            return (NekoGui_fmt::ShadowSocksBean *) bean.get();
+        [[nodiscard]] WaslaGui_fmt::ShadowSocksBean *ShadowSocksBean() const {
+            return (WaslaGui_fmt::ShadowSocksBean *) bean.get();
         };
 
-        [[nodiscard]] NekoGui_fmt::VMessBean *VMessBean() const {
-            return (NekoGui_fmt::VMessBean *) bean.get();
+        [[nodiscard]] WaslaGui_fmt::VMessBean *VMessBean() const {
+            return (WaslaGui_fmt::VMessBean *) bean.get();
         };
 
-        [[nodiscard]] NekoGui_fmt::TrojanVLESSBean *TrojanVLESSBean() const {
-            return (NekoGui_fmt::TrojanVLESSBean *) bean.get();
+        [[nodiscard]] WaslaGui_fmt::TrojanVLESSBean *TrojanVLESSBean() const {
+            return (WaslaGui_fmt::TrojanVLESSBean *) bean.get();
         };
 
-        [[nodiscard]] NekoGui_fmt::NaiveBean *NaiveBean() const {
-            return (NekoGui_fmt::NaiveBean *) bean.get();
+        [[nodiscard]] WaslaGui_fmt::NaiveBean *NaiveBean() const {
+            return (WaslaGui_fmt::NaiveBean *) bean.get();
         };
 
-        [[nodiscard]] NekoGui_fmt::QUICBean *QUICBean() const {
-            return (NekoGui_fmt::QUICBean *) bean.get();
+        [[nodiscard]] WaslaGui_fmt::QUICBean *QUICBean() const {
+            return (WaslaGui_fmt::QUICBean *) bean.get();
         };
 
-        [[nodiscard]] NekoGui_fmt::CustomBean *CustomBean() const {
-            return (NekoGui_fmt::CustomBean *) bean.get();
+        [[nodiscard]] WaslaGui_fmt::CustomBean *CustomBean() const {
+            return (WaslaGui_fmt::CustomBean *) bean.get();
         };
     };
-} // namespace NekoGui
+} // namespace WaslaGui

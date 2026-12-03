@@ -6,8 +6,8 @@
 #include <QObject>
 #include <functional>
 
-namespace NekoGui_network {
-    struct NekoHTTPResponse {
+namespace WaslaGui_network {
+    struct WaslaHTTPResponse {
         QString error;
         QByteArray data;
         QList<QPair<QByteArray, QByteArray>> header;
@@ -22,10 +22,10 @@ namespace NekoGui_network {
         ;
 
     public:
-        static NekoHTTPResponse HttpGet(const QUrl &url);
+        static WaslaHTTPResponse HttpGet(const QUrl &url);
 
         static QString GetHeader(const QList<QPair<QByteArray, QByteArray>> &header, const QString &name);
     };
-} // namespace NekoGui_network
+} // namespace WaslaGui_network
 
-using namespace NekoGui_network;
+using namespace WaslaGui_network;

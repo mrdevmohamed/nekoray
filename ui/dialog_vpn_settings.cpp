@@ -2,7 +2,7 @@
 #include "ui_dialog_vpn_settings.h"
 
 #include "main/GuiUtils.hpp"
-#include "main/NekoGui.hpp"
+#include "main/WaslaGui.hpp"
 #include "ui/mainwindow_interface.h"
 
 #include <QMessageBox>
@@ -11,16 +11,16 @@ DialogVPNSettings::DialogVPNSettings(QWidget *parent) : QDialog(parent), ui(new 
     ui->setupUi(this);
     ADD_ASTERISK(this);
 
-    ui->fake_dns->setChecked(NekoGui::dataStore->fake_dns);
-    ui->vpn_implementation->setCurrentIndex(NekoGui::dataStore->vpn_implementation);
-    ui->vpn_mtu->setCurrentText(Int2String(NekoGui::dataStore->vpn_mtu));
-    ui->vpn_ipv6->setChecked(NekoGui::dataStore->vpn_ipv6);
-    ui->hide_console->setChecked(NekoGui::dataStore->vpn_hide_console);
+    ui->fake_dns->setChecked(WaslaGui::dataStore->fake_dns);
+    ui->vpn_implementation->setCurrentIndex(WaslaGui::dataStore->vpn_implementation);
+    ui->vpn_mtu->setCurrentText(Int2String(WaslaGui::dataStore->vpn_mtu));
+    ui->vpn_ipv6->setChecked(WaslaGui::dataStore->vpn_ipv6);
+    ui->hide_console->setChecked(WaslaGui::dataStore->vpn_hide_console);
 #ifndef Q_OS_WIN
     ui->hide_console->setVisible(false);
 #endif
-    ui->strict_route->setChecked(NekoGui::dataStore->vpn_strict_route);
-    ui->single_core->setChecked(NekoGui::dataStore->vpn_internal_tun);
+    ui->strict_route->setChecked(WaslaGui::dataStore->vpn_strict_route);
+    ui->single_core->setChecked(WaslaGui::dataStore->vpn_internal_tun);
     //
     D_LOAD_STRING_PLAIN(vpn_rule_cidr)
     D_LOAD_STRING_PLAIN(vpn_rule_process)
@@ -34,7 +34,7 @@ DialogVPNSettings::DialogVPNSettings(QWidget *parent) : QDialog(parent), ui(new 
             ui->gb_process_name->setTitle(tr("Bypass Process Name"));
         }
     });
-    ui->whitelist_mode->setChecked(NekoGui::dataStore->vpn_rule_white);
+    ui->whitelist_mode->setChecked(WaslaGui::dataStore->vpn_rule_white);
 }
 
 DialogVPNSettings::~DialogVPNSettings() {
@@ -45,15 +45,15 @@ void DialogVPNSettings::accept() {
     //
     auto mtu = ui->vpn_mtu->currentText().toInt();
     if (mtu > 10000 || mtu < 1000) mtu = 9000;
-    NekoGui::dataStore->vpn_implementation = ui->vpn_implementation->currentIndex();
-    NekoGui::dataStore->fake_dns = ui->fake_dns->isChecked();
-    NekoGui::dataStore->vpn_mtu = mtu;
-    NekoGui::dataStore->vpn_ipv6 = ui->vpn_ipv6->isChecked();
-    NekoGui::dataStore->vpn_hide_console = ui->hide_console->isChecked();
-    NekoGui::dataStore->vpn_strict_route = ui->strict_route->isChecked();
-    NekoGui::dataStore->vpn_rule_white = ui->whitelist_mode->isChecked();
-    bool isInternalChanged = NekoGui::dataStore->vpn_internal_tun != ui->single_core->isChecked();
-    NekoGui::dataStore->vpn_internal_tun = ui->single_core->isChecked();
+    WaslaGui::dataStore->vpn_implementation = ui->vpn_implementation->currentIndex();
+    WaslaGui::dataStore->fake_dns = ui->fake_dns->isChecked();
+    WaslaGui::dataStore->vpn_mtu = mtu;
+    WaslaGui::dataStore->vpn_ipv6 = ui->vpn_ipv6->isChecked();
+    WaslaGui::dataStore->vpn_hide_console = ui->hide_console->isChecked();
+    WaslaGui::dataStore->vpn_strict_route = ui->strict_route->isChecked();
+    WaslaGui::dataStore->vpn_rule_white = ui->whitelist_mode->isChecked();
+    bool isInternalChanged = WaslaGui::dataStore->vpn_internal_tun != ui->single_core->isChecked();
+    WaslaGui::dataStore->vpn_internal_tun = ui->single_core->isChecked();
     //
     D_SAVE_STRING_PLAIN(vpn_rule_cidr)
     D_SAVE_STRING_PLAIN(vpn_rule_process)
@@ -70,9 +70,9 @@ void DialogVPNSettings::accept() {
 
 void DialogVPNSettings::on_troubleshooting_clicked() {
     auto r = QMessageBox::information(this, tr("Troubleshooting"),
-                                      tr("If you have trouble starting VPN, you can force reset nekobox_core process here.\n\n"
+                                      tr("If you have trouble starting VPN, you can force reset wasla_core process here.\n\n"
                                          "If still not working, see documentation for more information.\n"
-                                         "https://matsuridayo.github.io/n-configuration/#vpn-tun"),
+                                         "https://github.com/mrdevmohamed/wasla/tree/main/docs"),
                                       tr("Reset"), tr("Cancel"), "",
                                       1, 1);
     if (r == 0) {

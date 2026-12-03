@@ -1,10 +1,10 @@
 #pragma once
 
-#include "main/NekoGui.hpp"
+#include "main/WaslaGui.hpp"
 #include "ProxyEntity.hpp"
 #include "Group.hpp"
 
-namespace NekoGui {
+namespace WaslaGui {
     class ProfileManager : private JsonStore {
     public:
         // JsonStore
@@ -59,4 +59,4 @@ namespace NekoGui {
     };
 
     extern ProfileManager *profileManager;
-} // namespace NekoGui
+} // namespace WaslaGui

@@ -70,7 +70,7 @@ Thumbs.db
 *.exe
 
 # Custom
-/nekoray
+/wasla
 /build
 CMakeLists.txt.user*
 /cmake-build-*
@@ -80,7 +80,7 @@ CMakeLists.txt.user*
 
 # Deploy
 /deployment
-/neko*.sh
+/wasla*.sh
 /qtsdk
 
 .vs
