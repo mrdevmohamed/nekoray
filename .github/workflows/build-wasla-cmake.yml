@@ -67,15 +67,13 @@ jobs:
         include:
           - platform: windows-2022
             arch: x64
-            qt_version: "6.7"
+            qt_version: "6.7.2"
           - platform: ubuntu-24.04
             arch: x64
-            qt_version: "5.12"
+            qt_version: "6.4"
       fail-fast: false
 
     runs-on: ${{ matrix.platform }}
-    env:
-      ACTIONS_ALLOW_UNSECURE_COMMANDS: true
     steps:
       - name: Checking out sources
         uses: actions/checkout@v7
@@ -89,13 +87,27 @@ jobs:
           toolset: 14.2
           arch: ${{ matrix.arch }}
       # ========================================================================================================= Qt Install
-      - name: Windows - Download Custom Qt ${{ matrix.qt_version }} SDK
-        shell: bash
+      # Windows: Qt comes from the official Qt installer via install-qt-action
+      # (same mechanism as the CI smoke build). Linux: the Ubuntu 24.04 system
+      # Qt 6.4 packages, matching CI. The Qt 5 Docker image and the old
+      # third-party Qt runtime bundles are gone.
+      - name: Windows - Install Qt ${{ matrix.qt_version }} SDK
         if: matrix.platform == 'windows-2022'
-        env:
-          DL_QT_VER: ${{ matrix.qt_version }}
-        run: bash ./libs/download_qtsdk_win.sh
-      # ========================================================================================================= 编译与 Qt 无关的依赖
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: ${{ matrix.qt_version }}
+          host: windows
+          target: desktop
+          arch: win64_msvc2022_64
+          modules: qtbase qtsvg qttools
+      - name: Linux - Install Qt 6.4 and build tools
+        if: matrix.platform == 'ubuntu-24.04'
+        run: |
+          sudo apt-get update
+          sudo apt-get install --no-install-recommends -y \
+            cmake ninja-build g++ curl unzip git \
+            qt6-base-dev qt6-svg-dev qt6-tools-dev qt6-tools-dev-tools
+      # ========================================================================================================= Build the Qt-independent dependencies
       - name: Install ninja-build tool
         uses: seanmiddleditch/gha-setup-ninja@v3
       - name: Cache Download
@@ -106,17 +118,8 @@ jobs:
           key: DepsCache-${{ matrix.platform }}-${{ matrix.arch }}-${{ hashFiles('libs/build_deps_*.sh') }}-Qt${{ matrix.qt_version }}
       - name: Build Dependencies
         shell: bash
-        if: steps.cache-deps.outputs.cache-hit != 'true' && matrix.platform != 'ubuntu-24.04'
+        if: steps.cache-deps.outputs.cache-hit != 'true'
         run: ./libs/build_deps_all.sh
-      - name: Build Dependencies (Docker)
-        shell: bash
-        if: steps.cache-deps.outputs.cache-hit != 'true' && matrix.platform == 'ubuntu-24.04'
-        run: |
-          docker run --rm \
-            -v $PWD:/wasla \
-            -w /wasla \
-            ghcr.io/matsuridayo/debian10-qt5:20230131 \
-            bash -c "./libs/build_deps_all.sh"
       # ========================================================================================================= Generate MakeFile and Build
       - name: Windows - Generate MakeFile and Build
         shell: bash
@@ -126,7 +129,6 @@ jobs:
           CC: cl.exe
           CXX: cl.exe
         run: |
-          source libs/env_qtsdk.sh $PWD/qtsdk/Qt
           mkdir build
           cd build
           cmake -GNinja -DQT_VERSION_MAJOR=6 -DCMAKE_BUILD_TYPE=Release ..
@@ -137,11 +139,12 @@ jobs:
         shell: bash
         if: matrix.platform == 'ubuntu-24.04'
         run: |
-          docker run --rm \
-            -v $PWD:/wasla \
-            -w /wasla \
-            ghcr.io/matsuridayo/debian10-qt5:20230131 \
-            bash -c "mkdir build && pushd build && cmake -GNinja -DCMAKE_BUILD_TYPE=Release .. && ninja && popd &&./libs/deploy_linux64.sh"
+          mkdir build
+          cd build
+          cmake -GNinja -DQT_VERSION_MAJOR=6 -DCMAKE_BUILD_TYPE=Release ..
+          ninja
+          cd ..
+          ./libs/deploy_linux64.sh
       # ========================================================================================================= Deployments
       - name: Tar files
         shell: bash

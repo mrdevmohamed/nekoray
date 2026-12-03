@@ -15,19 +15,14 @@ if (WIN32)
     endif ()
 endif ()
 
-# Find Qt
+# Find Qt — Wasla requires Qt 6; Qt 5 is no longer supported.
 if (NOT QT_VERSION_MAJOR)
-    set(QT_VERSION_MAJOR 5)
+    set(QT_VERSION_MAJOR 6)
+endif ()
+if (NOT QT_VERSION_MAJOR EQUAL 6)
+    message(FATAL_ERROR "Wasla requires Qt 6 (got QT_VERSION_MAJOR=${QT_VERSION_MAJOR})")
 endif ()
 find_package(Qt${QT_VERSION_MAJOR} REQUIRED COMPONENTS Widgets Network Svg LinguistTools)
-
-if (WASLA_CROSS)
-    set_property(TARGET Qt5::moc PROPERTY IMPORTED_LOCATION /usr/bin/moc)
-    set_property(TARGET Qt5::uic PROPERTY IMPORTED_LOCATION /usr/bin/uic)
-    set_property(TARGET Qt5::rcc PROPERTY IMPORTED_LOCATION /usr/bin/rcc)
-    set_property(TARGET Qt5::lrelease PROPERTY IMPORTED_LOCATION /usr/bin/lrelease)
-    set_property(TARGET Qt5::lupdate PROPERTY IMPORTED_LOCATION /usr/bin/lupdate)
-endif ()
 
 #### Platform Variables ####
 if (WIN32)
@@ -127,7 +122,6 @@ set(PROJECT_SOURCES
         main/WaslaGui_Utils.cpp
         main/HTTPRequestHelper.cpp
 
-        3rdparty/base64.cpp
         3rdparty/qrcodegen.cpp
         3rdparty/QtExtKeySequenceEdit.cpp
 
@@ -235,29 +229,15 @@ set(PROJECT_SOURCES
         ${QV2RAY_RC}
 )
 
-# Qt exe
-if (${QT_VERSION_MAJOR} GREATER_EQUAL 6)
-    qt_add_executable(wasla
-            MANUAL_FINALIZATION
-            ${PROJECT_SOURCES}
-    )
-    # Define target properties for Android with Qt 6 as:
-    #    set_property(TARGET wasla APPEND PROPERTY QT_ANDROID_PACKAGE_SOURCE_DIR
-    #                 ${CMAKE_CURRENT_SOURCE_DIR}/android)
-    # For more information, see https://doc.qt.io/qt-6/qt-add-executable.html#target-creation
-else ()
-    if (ANDROID)
-        add_library(wasla SHARED
-                ${PROJECT_SOURCES}
-        )
-        # Define properties for Android with Qt 5 after find_package() calls as:
-        #    set(ANDROID_PACKAGE_SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/android")
-    else ()
-        add_executable(wasla
-                ${PROJECT_SOURCES}
-        )
-    endif ()
-endif ()
+# Qt exe (Qt 6 only)
+qt_add_executable(wasla
+        MANUAL_FINALIZATION
+        ${PROJECT_SOURCES}
+)
+# Define target properties for Android with Qt 6 as:
+#    set_property(TARGET wasla APPEND PROPERTY QT_ANDROID_PACKAGE_SOURCE_DIR
+#                 ${CMAKE_CURRENT_SOURCE_DIR}/android)
+# For more information, see https://doc.qt.io/qt-6/qt-add-executable.html#target-creation
 
 # Target
 
@@ -279,12 +259,8 @@ set(TS_FILES
 set(LUPDATE_OPTIONS
         -locations none -no-obsolete
 )
-if (${QT_VERSION_MAJOR} GREATER_EQUAL 6)
-    qt_add_lupdate(wasla TS_FILES ${TS_FILES} OPTIONS ${LUPDATE_OPTIONS})
-    qt_add_lrelease(wasla TS_FILES ${TS_FILES} QM_FILES_OUTPUT_VARIABLE QM_FILES)
-else ()
-    qt5_create_translation(QM_FILES ${PROJECT_SOURCES} ${TS_FILES} OPTIONS ${LUPDATE_OPTIONS})
-endif ()
+qt_add_lupdate(wasla TS_FILES ${TS_FILES} OPTIONS ${LUPDATE_OPTIONS})
+qt_add_lrelease(wasla TS_FILES ${TS_FILES} QM_FILES_OUTPUT_VARIABLE QM_FILES)
 configure_file(translations/translations.qrc ${CMAKE_BINARY_DIR} COPYONLY)
 target_sources(wasla PRIVATE ${CMAKE_BINARY_DIR}/translations.qrc)
 
@@ -297,6 +273,4 @@ target_link_libraries(wasla PRIVATE
         ${PLATFORM_LIBRARIES}
 )
 
-if (QT_VERSION_MAJOR EQUAL 6)
-    qt_finalize_executable(wasla)
-endif ()
+qt_finalize_executable(wasla)

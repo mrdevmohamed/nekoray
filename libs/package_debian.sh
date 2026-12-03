@@ -29,7 +29,7 @@ Package: wasla
 Version: ${debian_version}
 Architecture: amd64
 Maintainer: mrdevmohamed
-Depends: libxcb-xinerama0, libqt5core5a, libqt5gui5, libqt5network5, libqt5widgets5, libqt5svg5, libqt5x11extras5, desktop-file-utils
+Depends: libxcb-xinerama0, libqt6core6, libqt6gui6, libqt6network6, libqt6widgets6, libqt6svg6, desktop-file-utils
 Description: Qt based cross-platform GUI proxy configuration manager (backend: v2ray / sing-box)
 EOF
 

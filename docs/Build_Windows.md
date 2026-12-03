@@ -16,19 +16,14 @@ git clone https://github.com/mrdevmohamed/wasla.git --recursive
 
 ### 下载 Qt SDK
 
-目前 Windows Release 使用的版本是 Qt 6.5.x
+目前 Windows Release 使用的版本是 Qt 6.7.2（MSVC 2022 64-bit）。
 
-下载解压后，将 bin 目录添加到环境变量。
+从 Qt 官网安装器安装 Qt 6.7.2，勾选 `qtbase` `qtsvg` `qttools`；
+或使用 CI 所用的 [install-qt-action](https://github.com/jurplel/install-qt-action)
+（`version: 6.7.2`，`arch: win64_msvc2022_64`，`modules: qtbase qtsvg qttools`）。
 
-#### Release 编译用到的 Qt 包下载 (MSVC2019 x86_64)
-
-https://github.com/MatsuriDayo/nekoray_qt_runtime/releases/download/20220503/Qt6.5.0-Windows-x86_64-VS2022-17.5.5-20230507.7z
-
-#### 官方签名版 Qt 5.15.2 （可选，已知有内存泄漏的BUG）
-
-在此下载 `qtbase` `qtsvg` `qttools` 的包并解压到同一个目录。
-
-https://download.qt.io/online/qtsdkrepository/windows_x86/desktop/qt5_5152/qt.qt5.5152.win64_msvc2019_64/
+安装完成后，将 Qt 的 `bin` 目录添加到环境变量（`Qt6_DIR` 环境变量也可
+供 CMake 查找 Qt）。不要使用旧的 MatsuriDayo Qt 运行时压缩包或任何 Qt 5.x 版本。
 
 ### C++ 部分编译
 
@@ -51,7 +46,7 @@ CMake 参数等细节与 Linux 大同小异，有问题可以参照 Build_Linux 
 ```shell
 mkdir build
 cd build
-cmake -GNinja -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH=D:/path/to/qt/5.15.2/msvc2019_64 ..
+cmake -GNinja -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH=D:/path/to/qt/6.7.2/msvc2022_64 ..
 ninja
 ```
 

@@ -22,8 +22,8 @@ func Launcher() {
 	ld_env := "LD_LIBRARY_PATH=" + filepath.Join(wd, "./usr/lib")
 	qt_plugin_env := "QT_PLUGIN_PATH=" + filepath.Join(wd, "./usr/plugins")
 
-	// Qt 5.12 abi is usually compatible with system Qt 5.15
-	// But use package Qt 5.12 by default.
+	// The launcher uses the Qt 6 runtime bundled next to the binary
+	// (./usr/lib); the system Qt is not used by default.
 	cmd.Env = os.Environ()
 	cmd.Env = append(cmd.Env, "WASLA_FROM_LAUNCHER=1")
 	cmd.Env = append(cmd.Env, ld_env, qt_plugin_env)
