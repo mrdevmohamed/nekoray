@@ -84,13 +84,10 @@ measure until this fork publishes its own complete Linux bundle.
 
 ## Donations
 
-This fork does not accept donations. The donation addresses in the old
-README belonged to the upstream author and have been removed.
+This fork accepts donations — they help keep the project maintained.
+Donation addresses will be listed here.
 
 ## Credits
-
-Upstream project and original authors:
-[MatsuriDayo/nekoray](https://github.com/MatsuriDayo/nekoray).
 
 Core:
 
