@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.5)
 
-project(nekobox VERSION 0.1 LANGUAGES CXX)
+project(wasla VERSION 0.1 LANGUAGES CXX)
 
 set(CMAKE_INCLUDE_CURRENT_DIR ON)
 
@@ -21,7 +21,7 @@ if (NOT QT_VERSION_MAJOR)
 endif ()
 find_package(Qt${QT_VERSION_MAJOR} REQUIRED COMPONENTS Widgets Network Svg LinguistTools)
 
-if (NKR_CROSS)
+if (WASLA_CROSS)
     set_property(TARGET Qt5::moc PROPERTY IMPORTED_LOCATION /usr/bin/moc)
     set_property(TARGET Qt5::uic PROPERTY IMPORTED_LOCATION /usr/bin/uic)
     set_property(TARGET Qt5::rcc PROPERTY IMPORTED_LOCATION /usr/bin/rcc)
@@ -38,16 +38,16 @@ endif ()
 
 #### default prefix path ####
 
-if (NOT NKR_LIBS)
-    if (NKR_PACKAGE)
-        list(APPEND NKR_LIBS ${CMAKE_SOURCE_DIR}/libs/deps/package)
+if (NOT WASLA_LIBS)
+    if (WASLA_PACKAGE)
+        list(APPEND WASLA_LIBS ${CMAKE_SOURCE_DIR}/libs/deps/package)
     else ()
-        list(APPEND NKR_LIBS ${CMAKE_SOURCE_DIR}/libs/deps/built)
+        list(APPEND WASLA_LIBS ${CMAKE_SOURCE_DIR}/libs/deps/built)
     endif ()
 endif ()
 
-if (NOT NKR_DISABLE_LIBS)
-    list(APPEND CMAKE_PREFIX_PATH ${NKR_LIBS})
+if (NOT WASLA_DISABLE_LIBS)
+    list(APPEND CMAKE_PREFIX_PATH ${WASLA_LIBS})
 endif ()
 
 message("[CMAKE_PREFIX_PATH] ${CMAKE_PREFIX_PATH}")
@@ -56,55 +56,55 @@ message("[CMAKE_PREFIX_PATH] ${CMAKE_PREFIX_PATH}")
 list(APPEND CMAKE_FIND_ROOT_PATH ${CMAKE_PREFIX_PATH})
 message("[CMAKE_FIND_ROOT_PATH] ${CMAKE_FIND_ROOT_PATH}")
 
-#### NKR ####
+#### WASLA ####
 
 include("cmake/print.cmake")
-include("cmake/nkr.cmake")
+include("cmake/wasla.cmake")
 
 find_package(Threads)
 
-#### NKR EXTERNAL ####
+#### WASLA EXTERNAL ####
 
-if (NKR_NO_EXTERNAL)
-    set(NKR_NO_GRPC 1)
-    set(NKR_NO_YAML 1)
-    set(NKR_NO_ZXING 1)
-    set(NKR_NO_QHOTKEY 1)
+if (WASLA_NO_EXTERNAL)
+    set(WASLA_NO_GRPC 1)
+    set(WASLA_NO_YAML 1)
+    set(WASLA_NO_ZXING 1)
+    set(WASLA_NO_QHOTKEY 1)
 endif ()
 
 # grpc
-if (NKR_NO_GRPC)
-    nkr_add_compile_definitions(NKR_NO_GRPC)
+if (WASLA_NO_GRPC)
+    wasla_add_compile_definitions(WASLA_NO_GRPC)
 else ()
     # My proto
     include("cmake/myproto.cmake")
-    list(APPEND NKR_EXTERNAL_TARGETS myproto)
+    list(APPEND WASLA_EXTERNAL_TARGETS myproto)
 endif ()
 
 # yaml-cpp
-if (NKR_NO_YAML)
-    nkr_add_compile_definitions(NKR_NO_YAML)
+if (WASLA_NO_YAML)
+    wasla_add_compile_definitions(WASLA_NO_YAML)
 else ()
     find_package(yaml-cpp CONFIG REQUIRED) # only Release is built
-    list(APPEND NKR_EXTERNAL_TARGETS yaml-cpp)
+    list(APPEND WASLA_EXTERNAL_TARGETS yaml-cpp)
 endif ()
 
 # zxing-cpp
-if (NKR_NO_ZXING)
-    nkr_add_compile_definitions(NKR_NO_ZXING)
+if (WASLA_NO_ZXING)
+    wasla_add_compile_definitions(WASLA_NO_ZXING)
 else ()
     find_package(ZXing CONFIG REQUIRED)
-    list(APPEND NKR_EXTERNAL_TARGETS ZXing::ZXing)
+    list(APPEND WASLA_EXTERNAL_TARGETS ZXing::ZXing)
 endif ()
 
 # QHotkey (static submodule)
-if (NKR_NO_QHOTKEY)
-    nkr_add_compile_definitions(NKR_NO_QHOTKEY)
+if (WASLA_NO_QHOTKEY)
+    wasla_add_compile_definitions(WASLA_NO_QHOTKEY)
 else ()
     set(QHOTKEY_INSTALL OFF)
     set(BUILD_SHARED_LIBS OFF)
     add_subdirectory(3rdparty/QHotkey)
-    list(APPEND NKR_EXTERNAL_TARGETS qhotkey)
+    list(APPEND WASLA_EXTERNAL_TARGETS qhotkey)
 endif ()
 
 #### debug print ####
@@ -123,8 +123,8 @@ set(PROJECT_SOURCES
         ${PLATFORM_SOURCES}
 
         main/main.cpp
-        main/NekoGui.cpp
-        main/NekoGui_Utils.cpp
+        main/WaslaGui.cpp
+        main/WaslaGui_Utils.cpp
         main/HTTPRequestHelper.cpp
 
         3rdparty/base64.cpp
@@ -230,30 +230,30 @@ set(PROJECT_SOURCES
         ui/widget/GroupItem.h
         ui/widget/GroupItem.ui
 
-        res/neko.qrc
+        res/wasla.qrc
         res/theme/feiyangqingyun/qss.qrc
         ${QV2RAY_RC}
 )
 
 # Qt exe
 if (${QT_VERSION_MAJOR} GREATER_EQUAL 6)
-    qt_add_executable(nekobox
+    qt_add_executable(wasla
             MANUAL_FINALIZATION
             ${PROJECT_SOURCES}
     )
     # Define target properties for Android with Qt 6 as:
-    #    set_property(TARGET nekobox APPEND PROPERTY QT_ANDROID_PACKAGE_SOURCE_DIR
+    #    set_property(TARGET wasla APPEND PROPERTY QT_ANDROID_PACKAGE_SOURCE_DIR
     #                 ${CMAKE_CURRENT_SOURCE_DIR}/android)
     # For more information, see https://doc.qt.io/qt-6/qt-add-executable.html#target-creation
 else ()
     if (ANDROID)
-        add_library(nekobox SHARED
+        add_library(wasla SHARED
                 ${PROJECT_SOURCES}
         )
         # Define properties for Android with Qt 5 after find_package() calls as:
         #    set(ANDROID_PACKAGE_SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/android")
     else ()
-        add_executable(nekobox
+        add_executable(wasla
                 ${PROJECT_SOURCES}
         )
     endif ()
@@ -261,11 +261,11 @@ endif ()
 
 # Target
 
-set_property(TARGET nekobox PROPERTY AUTOUIC ON)
-set_property(TARGET nekobox PROPERTY AUTOMOC ON)
-set_property(TARGET nekobox PROPERTY AUTORCC ON)
+set_property(TARGET wasla PROPERTY AUTOUIC ON)
+set_property(TARGET wasla PROPERTY AUTOMOC ON)
+set_property(TARGET wasla PROPERTY AUTORCC ON)
 
-set_target_properties(nekobox PROPERTIES
+set_target_properties(wasla PROPERTIES
         WIN32_EXECUTABLE TRUE
 )
 
@@ -280,23 +280,23 @@ set(LUPDATE_OPTIONS
         -locations none -no-obsolete
 )
 if (${QT_VERSION_MAJOR} GREATER_EQUAL 6)
-    qt_add_lupdate(nekobox TS_FILES ${TS_FILES} OPTIONS ${LUPDATE_OPTIONS})
-    qt_add_lrelease(nekobox TS_FILES ${TS_FILES} QM_FILES_OUTPUT_VARIABLE QM_FILES)
+    qt_add_lupdate(wasla TS_FILES ${TS_FILES} OPTIONS ${LUPDATE_OPTIONS})
+    qt_add_lrelease(wasla TS_FILES ${TS_FILES} QM_FILES_OUTPUT_VARIABLE QM_FILES)
 else ()
     qt5_create_translation(QM_FILES ${PROJECT_SOURCES} ${TS_FILES} OPTIONS ${LUPDATE_OPTIONS})
 endif ()
 configure_file(translations/translations.qrc ${CMAKE_BINARY_DIR} COPYONLY)
-target_sources(nekobox PRIVATE ${CMAKE_BINARY_DIR}/translations.qrc)
+target_sources(wasla PRIVATE ${CMAKE_BINARY_DIR}/translations.qrc)
 
 # Target Link
 
-target_link_libraries(nekobox PRIVATE
+target_link_libraries(wasla PRIVATE
         Qt${QT_VERSION_MAJOR}::Widgets Qt${QT_VERSION_MAJOR}::Network Qt${QT_VERSION_MAJOR}::Svg
         Threads::Threads
-        ${NKR_EXTERNAL_TARGETS}
+        ${WASLA_EXTERNAL_TARGETS}
         ${PLATFORM_LIBRARIES}
 )
 
 if (QT_VERSION_MAJOR EQUAL 6)
-    qt_finalize_executable(nekobox)
+    qt_finalize_executable(wasla)
 endif ()

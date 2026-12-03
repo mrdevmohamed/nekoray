@@ -1,21 +1,21 @@
 #pragma once
 
 #include "Const.hpp"
-#include "NekoGui_Utils.hpp"
-#include "NekoGui_ConfigItem.hpp"
-#include "NekoGui_DataStore.hpp"
+#include "WaslaGui_Utils.hpp"
+#include "WaslaGui_ConfigItem.hpp"
+#include "WaslaGui_DataStore.hpp"
 
 // Switch core support
 
-namespace NekoGui {
+namespace WaslaGui {
     inline int coreType = CoreType::SING_BOX;
 
     QString FindCoreAsset(const QString &name);
 
-    QString FindNekoBoxCoreRealPath();
+    QString FindWaslaCoreRealPath();
 
     bool IsAdmin();
-} // namespace NekoGui
+} // namespace WaslaGui
 
 #define ROUTES_PREFIX_NAME QStringLiteral("routes_box")
 #define ROUTES_PREFIX QString(ROUTES_PREFIX_NAME + "/")

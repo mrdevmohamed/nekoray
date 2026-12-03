@@ -11,16 +11,16 @@ rm -rf -- "${DEST}"
 mkdir -p -- "${DEST}"
 
 #### Copy executable ####
-if [[ ! -f "${BUILD}/nekobox.exe" ]]; then
-    printf 'error: C++ executable is missing: %s\n' "${BUILD}/nekobox.exe" >&2
+if [[ ! -f "${BUILD}/wasla.exe" ]]; then
+    printf 'error: C++ executable is missing: %s\n' "${BUILD}/wasla.exe" >&2
     exit 1
 fi
-cp -- "${BUILD}/nekobox.exe" "${DEST}/"
+cp -- "${BUILD}/wasla.exe" "${DEST}/"
 
 #### Deploy Qt and DLL runtime ####
 (
     cd "${DEST}"
-    windeployqt nekobox.exe --no-compiler-runtime --no-system-d3d-compiler --no-opengl-sw --verbose 2
+    windeployqt wasla.exe --no-compiler-runtime --no-system-d3d-compiler --no-opengl-sw --verbose 2
     rm -rf -- translations
     rm -f -- libEGL.dll libGLESv2.dll Qt6Pdf.dll
 

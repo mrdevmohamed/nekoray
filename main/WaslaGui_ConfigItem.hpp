@@ -1,6 +1,6 @@
 // DO NOT INCLUDE THIS
 
-namespace NekoGui_ConfigItem {
+namespace WaslaGui_ConfigItem {
     // config 工具
     enum itemType {
         string,
@@ -65,6 +65,6 @@ namespace NekoGui_ConfigItem {
 
         bool Load();
     };
-} // namespace NekoGui_ConfigItem
+} // namespace WaslaGui_ConfigItem
 
-using namespace NekoGui_ConfigItem;
+using namespace WaslaGui_ConfigItem;

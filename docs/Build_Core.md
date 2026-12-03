@@ -1,9 +1,9 @@
-## 构建 nekobox_core
+## 构建 wasla_core
 
 ### 目录结构
 
 ```
-  | nekoray
+  | wasla
   |   go/cmd/*
   | sing-box-extra
   | sing-box

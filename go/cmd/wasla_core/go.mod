@@ -1,4 +1,4 @@
-module nekobox_core
+module wasla_core
 
 go 1.19
 

@@ -5,7 +5,7 @@
 使用 Debian 系发行版时，推荐使用 .deb 包安装：
 
 ```shell
-sudo apt install ./nekoray-*-debian-x64.deb
+sudo apt install ./wasla-*-debian-x64.deb
 ```
 
 安装完成后，桌面快捷方式启动自带参数 `-appdata`，如果想要直接启动并使用之前的配置，注意附带本参数。
@@ -45,7 +45,7 @@ sudo pacman -S nekoray-git
 
 下载 .zip 文件，解压到合适的路径，开箱即用。
 
-或下载 .AppImage，并使用 `chmod +x nekoray-*-AppImage-x64.AppImage` 给予可执行权限。
+或下载 .AppImage，并使用 `chmod +x wasla-*-AppImage-x64.AppImage` 给予可执行权限。
 
 具体使用方法见下文。
 
@@ -58,7 +58,7 @@ sudo pacman -S nekoray-git
 
 目前 Release 便携包解压后，有两种使用方法：
 
-1. System: 若要使用系统的 Qt5 运行库，请执行 `./nekoray`
+1. System: 若要使用系统的 Qt5 运行库，请执行 `./wasla`
 2. Bundle: 若要使用预编译的 Qt 运行库，请执行 `./launcher`
 
 ### Bundle
@@ -78,4 +78,4 @@ Ubuntu 22.04: `sudo apt install libxcb-xinerama0`
 
 要求：已安装主流的发行版和 xcb 桌面环境，已安装 Qt5.12 ~ Qt5.15 环境。
 
-运行： `./nekoray` 或 部分系统可双击打开。如果无法运行，建议使用 Bundle 版。
+运行： `./wasla` 或 部分系统可双击打开。如果无法运行，建议使用 Bundle 版。
