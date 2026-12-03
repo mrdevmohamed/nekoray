@@ -1,50 +1,37 @@
-# NekoBox For PC
+# NekoRay (Faseela-maintained fork)
 
-Qt based cross-platform GUI proxy configuration manager (backend: sing-box)
+Qt-based cross-platform GUI proxy configuration manager (backend: sing-box).
+Supports Windows / Linux.
 
-Support Windows / Linux out of the box now.
+> **Fork status:** this repository is a maintained fork of
+> [MatsuriDayo/nekoray](https://github.com/MatsuriDayo/nekoray) `4.0.1`
+> (2024-12-12). Upstream is archived and no longer maintained
+> ("不再维护，自寻替代品" — "no longer maintained, find an alternative").
+> This fork exists to keep the client buildable and usable for
+> [Faseela](https://github.com/mrdevmohamed/faseela).
+> Current phase is foundation work (CI, release workflow, build docs) —
+> the application code itself is still upstream `4.0.1` unchanged.
+> See [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) for the current state
+> and build instructions.
 
-基于 Qt 的跨平台代理配置管理器 (后端 sing-box)
+## Download
 
-目前支持 Windows / Linux 开箱即用
+Prebuilt binaries are published under this repository's
+[Releases](https://github.com/mrdevmohamed/nekoray/releases) as portable
+archives — no installer. Download, extract, and run.
 
-## 下载 / Download
+The current release (`v1.0.0`) is a rebuild of upstream `4.0.1`
+with the fixed CI/release workflow. Available assets:
 
-### GitHub Releases (Portable ZIP)
+- `nekoray-4.0.1-2024-12-12-linux-x64.AppImage`
+- `nekoray-4.0.1-2024-12-12-debian-x64.deb`
+- `nekoray-4.0.1-2024-12-12-linux64.zip`
+- `nekoray-4.0.1-2024-12-12-windows64.zip`
 
-便携格式，无安装器。转到 Releases 下载预编译的二进制文件，解压后即可使用。
+Do **not** use the upstream MatsuriDayo releases or download badges:
+upstream is unmaintained since December 2024.
 
-[![GitHub All Releases](https://img.shields.io/github/downloads/Matsuridayo/nekoray/total?label=downloads-total&logo=github&style=flat-square)](https://github.com/Matsuridayo/nekoray/releases)
-
-[下载 / Download](https://github.com/Matsuridayo/nekoray/releases)
-
-[安装包的说明，如果你不知道要下载哪一个](https://github.com/MatsuriDayo/nekoray/wiki/Installation-package-description)
-
-### Package
-
-#### AUR
-
-- [nekoray](https://aur.archlinux.org/packages/nekoray)
-- [nekoray-git](https://aur.archlinux.org/packages/nekoray-git)
-
-#### archlinuxcn
-
-- [nekoray](https://github.com/archlinuxcn/repo/tree/master/archlinuxcn/nekoray)
-- [nekoray-git](https://github.com/archlinuxcn/repo/tree/master/archlinuxcn/nekoray-git)
-
-#### Scoop Extras
-
-`scoop install nekoray`
-
-## 更改记录 & 发布频道 / Changelog & Telegram Channel
-
-https://t.me/Matsuridayo
-
-## 项目主页 & 文档 / Homepage & Documents
-
-https://matsuridayo.github.io
-
-## 代理 / Proxy
+## Proxy protocols
 
 - SOCKS (4/4a/5)
 - HTTP(S)
@@ -52,63 +39,70 @@ https://matsuridayo.github.io
 - VMess
 - VLESS
 - Trojan
-- TUIC ( sing-box )
-- NaïveProxy ( Custom Core )
-- Hysteria2 ( Custom Core or sing-box )
+- TUIC (sing-box)
+- NaïveProxy (custom core)
+- Hysteria2 (custom core or sing-box)
 - Custom Outbound
 - Custom Config
 - Custom Core
 
-## 订阅 / Subscription
+## Subscription
 
 - Raw: some widely used formats (like Shadowsocks, Clash and v2rayN)
-- 原始格式: 一些广泛使用的格式 (如 Shadowsocks、Clash 和 v2rayN)
 
-## 运行参数
+## Run
 
-[运行参数](docs/RunFlags.md)
+- [Run flags](docs/RunFlags.md)
+- [Linux run guide](docs/Run_Linux.md)
+- Windows: if a DLL is missing on launch, install the
+  [Microsoft C++ Redistributable](https://aka.ms/vs/17/release/vc_redist.x64.exe).
 
-## Windows 运行
+## Build
 
-若提示 DLL 缺失，无法运行，请下载 安装 [微软 C++ 运行库](https://aka.ms/vs/17/release/vc_redist.x64.exe)
+See [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) for the supported build
+(and its limits). Quick Qt 6 smoke build on Ubuntu 24.04:
 
-## Linux 运行
+```sh
+sudo apt-get install cmake ninja-build g++ qt6-base-dev qt6-svg-dev qt6-tools-dev qt6-tools-dev-tools
+cmake -S . -B build -G Ninja -DQT_VERSION_MAJOR=6 -DNKR_NO_EXTERNAL=ON -DCMAKE_BUILD_TYPE=Release
+cmake --build build --parallel
+```
 
-[Linux 运行教程](docs/Run_Linux.md)
+`NKR_NO_EXTERNAL=ON` disables optional integrations (gRPC/protobuf,
+yaml-cpp, ZXing, QHotkey) — it is a smoke build, not the full release
+configuration. Full build docs: [docs/Build_Linux.md](docs/Build_Linux.md),
+[docs/Build_Windows.md](docs/Build_Windows.md),
+[docs/Build_Core.md](docs/Build_Core.md).
 
-## 编译教程 / Compile Tutorial
+## Faseela
 
-请看 [技术文档 / Technical documentation](https://github.com/MatsuriDayo/nekoray/tree/main/docs)
+Faseela ships Nekoray as an optional networking package
+(`recipes/networking/nekoray` in
+[mrdevmohamed/faseela-repo](https://github.com/mrdevmohamed/faseela-repo)).
+That recipe currently repacks the upstream AppImage as a transitional
+measure until this fork publishes its own complete Linux bundle.
 
-## 捐助 / Donate
+## Donations
 
-如果这个项目对您有帮助，可以通过捐赠的方式帮助我们维持这个项目。
-
-捐赠满等额 50 USD 可以在「[捐赠榜](https://mtrdnt.pages.dev/donation_list)」显示头像，如果您未被添加到这里，欢迎联系我们补充。
-
-Donations of 50 USD or more can display your avatar on the [Donation List](https://mtrdnt.pages.dev/donation_list). If you are not added here, please contact us to add it.
-
-USDT TRC20
-
-`TRhnA7SXE5Sap5gSG3ijxRmdYFiD4KRhPs`
-
-XMR
-
-`49bwESYQjoRL3xmvTcjZKHEKaiGywjLYVQJMUv79bXonGiyDCs8AzE3KiGW2ytTybBCpWJUvov8SjZZEGg66a4e59GXa6k5`
+This fork does not accept donations. The donation addresses in the old
+README belonged to the upstream author and have been removed.
 
 ## Credits
 
+Upstream project and original authors:
+[MatsuriDayo/nekoray](https://github.com/MatsuriDayo/nekoray).
+
 Core:
 
-- [v2fly/v2ray-core](https://github.com/v2fly/v2ray-core) ( < 3.10 )
-- [MatsuriDayo/Matsuri](https://github.com/MatsuriDayo/Matsuri) ( < 3.10 )
-- [MatsuriDayo/v2ray-core](https://github.com/MatsuriDayo/v2ray-core) ( < 3.10 )
-- [XTLS/Xray-core](https://github.com/XTLS/Xray-core) ( 3.10 <= Version <= 3.26 )
-- [MatsuriDayo/Xray-core](https://github.com/MatsuriDayo/Xray-core) ( 3.10 <= Version <= 3.26 )
+- [v2fly/v2ray-core](https://github.com/v2fly/v2ray-core) (< 3.10)
+- [MatsuriDayo/Matsuri](https://github.com/MatsuriDayo/Matsuri) (< 3.10)
+- [MatsuriDayo/v2ray-core](https://github.com/MatsuriDayo/v2ray-core) (< 3.10)
+- [XTLS/Xray-core](https://github.com/XTLS/Xray-core) (3.10 <= version <= 3.26)
+- [MatsuriDayo/Xray-core](https://github.com/MatsuriDayo/Xray-core) (3.10 <= version <= 3.26)
 - [SagerNet/sing-box](https://github.com/SagerNet/sing-box)
-- [Matsuridayo/sing-box-extra](https://github.com/MatsuriDayo/sing-box-extra)
+- [MatsuriDayo/sing-box-extra](https://github.com/MatsuriDayo/sing-box-extra)
 
-Gui:
+GUI:
 
 - [Qv2ray](https://github.com/Qv2ray/Qv2ray)
 - [Qt](https://www.qt.io/)
@@ -117,3 +111,7 @@ Gui:
 - [zxing-cpp](https://github.com/nu-book/zxing-cpp)
 - [QHotkey](https://github.com/Skycoder42/QHotkey)
 - [AppImageKit](https://github.com/AppImage/AppImageKit)
+
+## License
+
+[GNU General Public License v3.0](LICENSE)
