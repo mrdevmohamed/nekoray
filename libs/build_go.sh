@@ -49,7 +49,7 @@ fi
 (
     cd "${SRC_ROOT}/go/cmd/wasla_core"
     go build -v -trimpath \
-        -ldflags="-w -s -X github.com/matsuridayo/libneko/neko_common.Version_neko=${version_standalone}" \
-        -tags="with_clash_api,with_gvisor,with_quic,with_wireguard,with_utls,with_ech" \
+        -ldflags="-w -s -X github.com/sagernet/sing-box/constant.Version=v1.14.7 -X grpc_server.VersionWasla=${version_standalone}" \
+        -tags="with_clash_api,with_gvisor,with_quic,with_wireguard,with_utls" \
         -o "${DEST}/${core_binary}" .
 )

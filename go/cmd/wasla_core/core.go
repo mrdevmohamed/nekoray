@@ -1,0 +1,250 @@
+package main
+
+import (
+	"context"
+	"io"
+	"log"
+	"net"
+	"net/http"
+	"os"
+	"sync"
+	"time"
+
+	"grpc_server"
+
+	box "github.com/sagernet/sing-box"
+	"github.com/sagernet/sing-box/adapter"
+	"github.com/sagernet/sing-box/experimental/v2rayapi"
+	"github.com/sagernet/sing-box/include"
+	singlog "github.com/sagernet/sing-box/log"
+	"github.com/sagernet/sing-box/option"
+	"github.com/sagernet/sing/common/json"
+	M "github.com/sagernet/sing/common/metadata"
+)
+
+// Current core instance (package-level, like the old core_box.go).
+var instance *box.Box
+var instanceCancel context.CancelFunc
+var instanceStats *v2rayapi.StatsService
+
+// coreContext returns a context carrying the sing-box service registries
+// (inbound/outbound/endpoint/DNS/service/certificate-provider), which
+// box.New requires. Same pattern as experimental/libbox and cmd/sing-box.
+func coreContext() context.Context {
+	ctx := context.Background()
+	return box.Context(ctx,
+		include.InboundRegistry(),
+		include.OutboundRegistry(),
+		include.EndpointRegistry(),
+		include.DNSTransportRegistry(),
+		include.ServiceRegistry(),
+		include.CertificateProviderRegistry(),
+	)
+}
+
+// parseConfig decodes raw JSON config bytes into option.Options.
+func parseConfig(content []byte) (option.Options, error) {
+	return json.UnmarshalExtendedContext[option.Options](coreContext(), content)
+}
+
+// createBox builds, attaches traffic stats to (when statsOutbounds is
+// non-empty) and starts a sing-box instance from raw JSON config.
+// It replaces the old boxmain.Create: box.New + instance.Start, with the
+// stats service created in-process and attached via Router().AppendTracker
+// (no experimental.v2ray_api listen socket needed — see poc-stats).
+func createBox(configJSON []byte, statsOutbounds []string) (*box.Box, context.CancelFunc, *v2rayapi.StatsService, error) {
+	options, err := parseConfig(configJSON)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	if options.Log == nil {
+		options.Log = &option.LogOptions{}
+	}
+	options.Log.DisableColor = true
+
+	var statsSvc *v2rayapi.StatsService
+	if len(statsOutbounds) > 0 {
+		statsSvc = v2rayapi.NewStatsService(option.V2RayStatsServiceOptions{
+			Enabled:   true,
+			Outbounds: statsOutbounds,
+		})
+	}
+
+	ctx, cancel := context.WithCancel(coreContext())
+	inst, err := box.New(box.Options{
+		Context:           ctx,
+		Options:           options,
+		PlatformLogWriter: coreLogWriter,
+	})
+	if err != nil {
+		cancel()
+		return nil, nil, nil, err
+	}
+	if statsSvc != nil {
+		inst.Router().AppendTracker(statsSvc)
+	}
+	if err := inst.Start(); err != nil {
+		cancel()
+		inst.Close()
+		return nil, nil, nil, err
+	}
+	return inst, cancel, statsSvc, nil
+}
+
+// newBoxForCheck builds (but does not start) a sing-box instance for
+// config validation — the `check` subcommand equivalent of libbox.CheckConfig.
+func newBoxForCheck(ctx context.Context, options option.Options) (*box.Box, error) {
+	if options.Log == nil {
+		options.Log = &option.LogOptions{}
+	}
+	options.Log.DisableColor = true
+	return box.New(box.Options{
+		Context:           ctx,
+		Options:           options,
+		PlatformLogWriter: coreLogWriter,
+	})
+}
+
+// defaultDialer returns the N.Dialer of the instance's default outbound.
+func defaultDialer(b *box.Box) adapter.Outbound {
+	return b.Outbound().Default()
+}
+
+// dialThroughBox dials network/addr through the box's default outbound and,
+// when the instance has a stats service attached, wraps the connection so
+// its traffic is counted (same as the old boxapi.DialContext wrapping).
+func dialThroughBox(ctx context.Context, b *box.Box, statsSvc *v2rayapi.StatsService, network, addr string) (net.Conn, error) {
+	outbound := defaultDialer(b)
+	conn, err := outbound.DialContext(ctx, network, M.ParseSocksaddr(addr))
+	if err != nil {
+		return nil, err
+	}
+	if statsSvc != nil {
+		conn = statsSvc.RoutedConnection(ctx, conn, adapter.InboundContext{}, nil, outbound)
+	}
+	return conn, nil
+}
+
+// dialContextImpl is the grpc_server.DialContext implementation.
+func dialContextImpl(ctx context.Context, specifiedInstance interface{}, network, addr string) (net.Conn, error) {
+	if b, ok := specifiedInstance.(*box.Box); ok && b != nil {
+		var statsSvc *v2rayapi.StatsService
+		if b == instance {
+			statsSvc = instanceStats
+		}
+		return dialThroughBox(ctx, b, statsSvc, network, addr)
+	}
+	if instance != nil {
+		return dialThroughBox(ctx, instance, instanceStats, network, addr)
+	}
+	return grpc_server.DialContextSystem(ctx, network, addr)
+}
+
+// dialUDPImpl is the grpc_server.DialUDP implementation.
+func dialUDPImpl(ctx context.Context, specifiedInstance interface{}) (net.PacketConn, error) {
+	var b *box.Box
+	if v, ok := specifiedInstance.(*box.Box); ok && v != nil {
+		b = v
+	} else if instance != nil {
+		b = instance
+	}
+	if b == nil {
+		return grpc_server.DialUDPSystem(ctx, nil)
+	}
+	outbound := defaultDialer(b)
+	// NB: like the old boxapi.DialUDP, no stats wrapping here — only the
+	// TCP dial path wraps connections with the stats service.
+	return outbound.ListenPacket(ctx, M.Socksaddr{})
+}
+
+// httpClientImpl is the grpc_server.CreateProxyHttpClient implementation:
+// an http.Client whose transport dials through the box (or directly when
+// there is no instance), mirroring the old boxapi.CreateProxyHttpClient.
+func httpClientImpl(specifiedInstance interface{}) *http.Client {
+	transport := &http.Transport{
+		TLSHandshakeTimeout:   time.Second * 3,
+		ResponseHeaderTimeout: time.Second * 3,
+	}
+	var b *box.Box
+	if v, ok := specifiedInstance.(*box.Box); ok && v != nil {
+		b = v
+	} else {
+		b = instance
+	}
+	if b != nil {
+		boxInstance := b
+		transport.DialContext = func(ctx context.Context, network, addr string) (net.Conn, error) {
+			var statsSvc *v2rayapi.StatsService
+			if boxInstance == instance {
+				statsSvc = instanceStats
+			}
+			return dialThroughBox(ctx, boxInstance, statsSvc, network, addr)
+		}
+	}
+	return &http.Client{Transport: transport}
+}
+
+// setupCore wires the grpc_server glue to this core implementation and sets
+// up file logging. Called once before the gRPC server starts serving.
+func setupCore() {
+	setupLog()
+	grpc_server.GetCurrentInstance = func() interface{} {
+		return instance
+	}
+	grpc_server.DialContext = dialContextImpl
+	grpc_server.DialUDP = dialUDPImpl
+	grpc_server.CreateProxyHttpClient = httpClientImpl
+}
+
+// ---- logging (replaces neko_log) ----
+
+// coreLogWriter receives sing-box log lines (singlog.PlatformWriter) and writes
+// them to stdout and ./wasla.log. It also serves as the std log output.
+var coreLogWriter = &fileLogWriter{}
+
+type fileLogWriter struct {
+	mu   sync.Mutex
+	file *os.File
+}
+
+const logMaxSize = 50 * 1024 // same 50 KiB cap as the old neko_log.SetupLog call
+const logPath = "./wasla.log"
+
+// setupLog opens ./wasla.log (keeping at most the last logMaxSize bytes, as
+// the old SetupLog did) and directs the std logger to coreLogWriter.
+func setupLog() {
+	coreLogWriter.mu.Lock()
+	defer coreLogWriter.mu.Unlock()
+	f, err := os.OpenFile(logPath, os.O_RDWR|os.O_APPEND|os.O_CREATE, 0644)
+	if err == nil {
+		if size, _ := f.Seek(0, io.SeekEnd); size > logMaxSize {
+			if _, err := f.Seek(-logMaxSize, io.SeekCurrent); err == nil {
+				if oldBytes, err := io.ReadAll(f); err == nil {
+					_ = f.Truncate(0)
+					_, _ = f.Seek(0, io.SeekStart)
+					_, _ = f.Write(oldBytes)
+				}
+			}
+		}
+		coreLogWriter.file = f
+	}
+	// std log goes through the same writer (stdout + file).
+	log.SetFlags(log.LstdFlags | log.LUTC)
+	log.SetOutput(coreLogWriter)
+}
+
+func (w *fileLogWriter) Write(p []byte) (int, error) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if w.file != nil {
+		_, _ = w.file.Write(p)
+	}
+	return os.Stdout.Write(p)
+}
+
+// WriteMessage implements singlog.PlatformWriter for sing-box.
+func (w *fileLogWriter) WriteMessage(level singlog.Level, message string) {
+	_, _ = w.Write([]byte("[" + singlog.FormatLevel(level) + "] " + message + "\n"))
+}
+
+var _ singlog.PlatformWriter = coreLogWriter

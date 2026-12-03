@@ -198,8 +198,17 @@ namespace WaslaGui_fmt {
             outbound["down_mbps"] = downloadMbps;
 
             if (!hopPort.trimmed().isEmpty()) {
-                outbound["hop_ports"] = hopPort;
-                outbound["hop_interval"] = hopInterval;
+                // hop_ports was a MatsuriDayo fork field; upstream 1.14
+                // uses server_ports (list of "start:end" ranges) and a
+                // string hop_interval ("10s", not a number).
+                QJsonArray serverPorts;
+                for (const auto &part: hopPort.split(",")) {
+                    auto p = part.trimmed();
+                    if (p.isEmpty()) continue;
+                    serverPorts += p.replace("-", ":");
+                }
+                outbound["server_ports"] = serverPorts;
+                outbound["hop_interval"] = QString::number(hopInterval) + "s";
             }
             if (!obfsPassword.isEmpty()) {
                 outbound["obfs"] = QJsonObject{

@@ -10,8 +10,6 @@ import (
 	"runtime"
 	"strings"
 	"time"
-
-	"github.com/matsuridayo/libneko/neko_common"
 )
 
 var update_download_url string
@@ -19,7 +17,7 @@ var update_download_url string
 func (s *BaseServer) Update(ctx context.Context, in *gen.UpdateReq) (*gen.UpdateResp, error) {
 	ret := &gen.UpdateResp{}
 
-	client := neko_common.CreateProxyHttpClient(neko_common.GetCurrentInstance())
+	client := CreateProxyHttpClient(GetCurrentInstance())
 
 	if in.Action == gen.UpdateAction_Check { // Check update
 		ctx, cancel := context.WithTimeout(ctx, time.Second*10)
@@ -48,7 +46,7 @@ func (s *BaseServer) Update(ctx context.Context, in *gen.UpdateReq) (*gen.Update
 			return ret, nil
 		}
 
-		nowVer := strings.TrimLeft(neko_common.Version_neko, "wasla-")
+		nowVer := strings.TrimLeft(VersionWasla, "wasla-")
 
 		var search string
 		if runtime.GOOS == "windows" && runtime.GOARCH == "amd64" {

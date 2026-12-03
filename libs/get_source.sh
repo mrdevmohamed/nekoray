@@ -59,9 +59,5 @@ checkout_pinned_source() {
 }
 
 : "${COMMIT_SING_BOX:?COMMIT_SING_BOX is not set}"
-: "${COMMIT_SING_QUIC:?COMMIT_SING_QUIC is not set}"
-: "${COMMIT_LIBNEKO:?COMMIT_LIBNEKO is not set}"
 
 checkout_pinned_source "sing-box" "${SING_BOX_REPO}" "${COMMIT_SING_BOX}"
-checkout_pinned_source "sing-quic" "${SING_QUIC_REPO}" "${COMMIT_SING_QUIC}"
-checkout_pinned_source "libneko" "${LIBNEKO_REPO}" "${COMMIT_LIBNEKO}"

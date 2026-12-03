@@ -1,6 +1,7 @@
 #include "db/ProxyEntity.hpp"
 #include "fmt/includes.h"
 
+#include <QApplication>
 #include <QFile>
 #include <QDir>
 #include <QFileInfo>
@@ -65,7 +66,20 @@ namespace WaslaGui_fmt {
     }
 
     ExternalBuildResult NaiveBean::BuildExternal(int mapping_port, int socks_port, int external_stat) {
-        ExternalBuildResult result{WaslaGui::dataStore->extraCore->Get("naive")};
+        // User-supplied path wins; otherwise use the naiveproxy binary
+        // bundled with the app release (libs/build_extra_cores.sh), if
+        // present. The default stays empty — nothing is downloaded at
+        // runtime — and a missing binary still errors as before.
+        auto program = WaslaGui::dataStore->extraCore->Get("naive");
+        if (program.trimmed().isEmpty()) {
+#ifdef Q_OS_WIN
+            auto bundled = QApplication::applicationDirPath() + "/naiveproxy.exe";
+#else
+            auto bundled = QApplication::applicationDirPath() + "/naiveproxy";
+#endif
+            if (QFile::exists(bundled)) program = bundled;
+        }
+        ExternalBuildResult result{program};
 
         auto is_direct = external_stat == 2;
         auto domain_address = sni.isEmpty() ? serverAddress : sni;

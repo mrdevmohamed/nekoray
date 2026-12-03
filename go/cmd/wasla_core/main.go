@@ -3,26 +3,33 @@ package main
 import (
 	"fmt"
 	"os"
-	_ "unsafe"
 
 	"grpc_server"
 
-	"github.com/matsuridayo/libneko/neko_common"
-	boxmain "github.com/sagernet/sing-box/cmd/sing-box"
 	"github.com/sagernet/sing-box/constant"
 )
 
 func main() {
-	fmt.Println("sing-box:", constant.Version, "Wasla:", neko_common.Version_neko)
+	fmt.Println("sing-box:", constant.Version, "Wasla:", grpc_server.VersionWasla)
 	fmt.Println()
 
-	// wasla_core
-	if len(os.Args) > 1 && os.Args[1] == "wasla" {
-		neko_common.RunMode = neko_common.RunMode_NekoBox_Core // libneko enum name (Phase 3)
-		grpc_server.RunCore(setupCore, &server{})
-		return
+	if len(os.Args) > 1 {
+		switch os.Args[1] {
+		case "wasla":
+			// wasla_core: the desktop GUI drives the core over gRPC.
+			grpc_server.RunCore(setupCore, &server{})
+			return
+		case "run":
+			// Minimal sing-box CLI, used by the root VPN script
+			// (res/vpn/vpn-run-root.sh runs: ./wasla_core run -c <config>).
+			os.Exit(runCLI(os.Args[2:]))
+			return
+		case "check":
+			os.Exit(checkCLI(os.Args[2:]))
+			return
+		}
 	}
 
-	// sing-box
-	boxmain.Main()
+	fmt.Fprintln(os.Stderr, "usage: wasla_core wasla | run -c <config.json> | check -c <config.json>")
+	os.Exit(2)
 }

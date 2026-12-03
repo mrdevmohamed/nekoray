@@ -42,6 +42,15 @@ namespace WaslaGui {
         QJsonArray routingRules;
         QJsonArray inbounds;
         QJsonArray outbounds;
+
+        // rule-sets referenced by generated rules (geoip:/geosite: items
+        // translated to local .srs files); emitted under route.rule_set.
+        QStringList usedRuleSets;
+
+        // Inbounds with sniffing enabled (mixed-in/tun-in); the sniff and
+        // resolve route rules below target these (legacy inbound sniff
+        // fields were removed in 1.13).
+        QStringList sniffInbounds;
     };
 
     std::shared_ptr<BuildConfigResult> BuildConfig(const std::shared_ptr<ProxyEntity> &ent, bool forTest, bool forExport);
