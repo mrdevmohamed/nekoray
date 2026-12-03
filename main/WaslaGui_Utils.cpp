@@ -1,6 +1,5 @@
 #include "WaslaGui_Utils.hpp"
 
-#include "3rdparty/base64.h"
 #include "3rdparty/QThreadCreateThread.hpp"
 
 #include <random>
@@ -43,10 +42,9 @@ QStringList SplitLinesSkipSharp(const QString &_string, int maxLine) {
 }
 
 QByteArray DecodeB64IfValid(const QString &input, QByteArray::Base64Options options) {
-    Qt515Base64::Base64Options newOptions = Qt515Base64::Base64Option::AbortOnBase64DecodingErrors;
-    if (options.testFlag(QByteArray::Base64UrlEncoding)) newOptions |= Qt515Base64::Base64Option::Base64UrlEncoding;
-    if (options.testFlag(QByteArray::OmitTrailingEquals)) newOptions |= Qt515Base64::Base64Option::OmitTrailingEquals;
-    auto result = Qt515Base64::QByteArray_fromBase64Encoding(input.toUtf8(), newOptions);
+    // Qt 5.15+ provides strict base64 decoding natively; the old Qt 5.12
+    // compatibility shim in 3rdparty/base64.* is no longer needed.
+    auto result = QByteArray::fromBase64Encoding(input.toUtf8(), options | QByteArray::AbortOnBase64DecodingErrors);
     if (result) {
         return result.decoded;
     }

@@ -13,7 +13,7 @@ This repository is an independently maintained desktop proxy client for Linux an
 
 ## Linux: configure and build the Qt application
 
-Install CMake, Ninja, a C++17 compiler and Qt 6 development packages. On Ubuntu 24.04:
+Install CMake, Ninja, a C++17 compiler and Qt 6 development packages. Qt 5 is no longer supported. On Ubuntu 24.04:
 
 ```sh
 sudo apt-get install cmake ninja-build g++ qt6-base-dev qt6-svg-dev qt6-tools-dev qt6-tools-dev-tools

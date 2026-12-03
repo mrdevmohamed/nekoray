@@ -11,8 +11,8 @@ git clone https://github.com/mrdevmohamed/wasla.git --recursive
 条件：
 
 1. C++ 依赖：`protobuf yaml-cpp zxing-cpp` 已用包管理器安装，并符合版本要求。
-2. 已安装 `qtbase` `qtsvg` `qttools` `qtx11extras`
-3. 已安装 Qt `5.12.x` 或 `5.15.x`
+2. 已安装 `qt6-base-dev` `qt6-svg-dev` `qt6-tools-dev`
+3. 已安装 Qt `6.x`（Ubuntu 24.04 自带 Qt 6.4）
 4. 系统为 `x86-64-linux-gnu`
 
 ```shell
@@ -32,7 +32,7 @@ ninja
 
 | CMake 参数          | 默认值               | 含义                    |
 |-------------------|-------------------|-----------------------|
-| QT_VERSION_MAJOR  | 5                 | QT版本                  |
+| QT_VERSION_MAJOR  | 6                 | QT版本                  |
 | WASLA_NO_EXTERNAL   |                   | 不包含外部 C/C++ 依赖 (以下所有) |
 | WASLA_NO_YAML       |                   | 不包含 yaml-cpp          |
 | WASLA_NO_QHOTKEY    |                   | 不包含 qhotkey           |
@@ -50,7 +50,7 @@ ninja
 
 当您的发行版没有上面几个 C++ 依赖包，或者版本不符合要求时，可以参考 `build_deps_all.sh` 编译脚本自行编译。
 
-条件： 已安装 Qt `5.12.x` 或 `5.15.x`
+条件： 已安装 Qt `6.x`
 
 #### 编译安装 C/C++ 依赖
 

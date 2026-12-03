@@ -58,8 +58,8 @@ sudo pacman -S nekoray-git
 
 目前 Release 便携包解压后，有两种使用方法：
 
-1. System: 若要使用系统的 Qt5 运行库，请执行 `./wasla`
-2. Bundle: 若要使用预编译的 Qt 运行库，请执行 `./launcher`
+1. System: 若要使用系统的 Qt 6 运行库，请执行 `./wasla`
+2. Bundle: 若要使用预编译的 Qt 6 运行库，请执行 `./launcher`
 
 ### Bundle
 
@@ -76,6 +76,6 @@ Ubuntu 22.04: `sudo apt install libxcb-xinerama0`
 
 ### System
 
-要求：已安装主流的发行版和 xcb 桌面环境，已安装 Qt5.12 ~ Qt5.15 环境。
+要求：已安装主流的发行版和 xcb 桌面环境，已安装 Qt 6.4+ 环境。
 
 运行： `./wasla` 或 部分系统可双击打开。如果无法运行，建议使用 Bundle 版。

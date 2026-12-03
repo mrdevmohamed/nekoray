@@ -104,6 +104,38 @@ class RepositoryIntegrityTests(unittest.TestCase):
         self.assertNotIn("actions/upload-artifact@v3", workflow)
         self.assertNotIn("actions/download-artifact@v3", workflow)
 
+    def test_qt6_only(self) -> None:
+        # Qt 5 is no longer supported anywhere in the build.
+        self.assertRegex(self.cmake, r"set\(\s*QT_VERSION_MAJOR\s+6\s*\)")
+        self.assertNotIn("Qt5::", self.cmake)
+        self.assertNotIn("qt5_create_translation", self.cmake)
+        self.assertNotIn("WASLA_CROSS", self.cmake)
+        self.assertFalse((ROOT / "libs" / "download_qtsdk_win.sh").exists())
+        self.assertFalse((ROOT / "libs" / "env_qtsdk.sh").exists())
+        self.assertFalse((ROOT / "test" / "test-qt512-sdk-build.sh").exists())
+        self.assertFalse((ROOT / "3rdparty" / "base64.h").exists())
+
+        workflow = (ROOT / ".github" / "workflows" / "build-wasla-cmake.yml").read_text(
+            encoding="utf-8"
+        )
+        self.assertNotIn('"5.12"', workflow)
+        self.assertNotIn("debian10-qt5", workflow)
+        self.assertNotIn("nekoray_qt_runtime", workflow)
+        self.assertNotIn("download_qtsdk_win.sh", workflow)
+        self.assertNotIn("env_qtsdk.sh", workflow)
+        self.assertIn("install-qt-action", workflow)
+        for version in re.findall(r'qt_version:\s*"([^"]+)"', workflow):
+            self.assertTrue(
+                version.startswith("6."),
+                f"release Qt version must be 6.x, got {version}",
+            )
+
+        deploy_linux = (ROOT / "libs" / "deploy_linux64.sh").read_text(
+            encoding="utf-8"
+        )
+        self.assertNotIn("nekoray_qt_runtime", deploy_linux)
+        self.assertIn("libQt6Core", deploy_linux)
+
 
 if __name__ == "__main__":
     unittest.main()

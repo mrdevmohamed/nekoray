@@ -6,7 +6,7 @@ source "${SCRIPT_DIR}/env_deploy.sh"
 
 DEST="${DEPLOYMENT}/linux64"
 rm -rf -- "${DEST}"
-mkdir -p -- "${DEST}"
+mkdir -p -- "${DEST}/usr/lib" "${DEST}/usr/plugins"
 
 #### Copy binary ####
 if [[ ! -f "${BUILD}/wasla" ]]; then
@@ -15,19 +15,54 @@ if [[ ! -f "${BUILD}/wasla" ]]; then
 fi
 cp -- "${BUILD}/wasla" "${DEST}/"
 
-#### Download and unpack the pinned Qt runtime bundle ####
-WORK_DIR="$(mktemp -d)"
-trap 'rm -rf -- "${WORK_DIR}"' EXIT
+#### Bundle the system Qt 6 runtime ####
+# The old script downloaded a pinned Qt 5.12 runtime bundle from a
+# third-party fork. Wasla builds against the Ubuntu 24.04
+# system Qt 6, so the deployed bundle now carries the Qt 6 libraries and
+# plugins from the build machine instead. The launcher sets
+# LD_LIBRARY_PATH=./usr/lib and QT_PLUGIN_PATH=./usr/plugins, so the
+# bundled copies win over the target system's Qt.
+#
+# Base system libraries (libc, libstdc++, ...) stay out of the bundle:
+# the target system provides them.
 
-RUNTIME_ARCHIVE="${WORK_DIR}/qt-runtime.zip"
-curl --fail --location --silent --show-error \
-    --retry 3 \
-    --output "${RUNTIME_ARCHIVE}" \
-    "https://github.com/MatsuriDayo/nekoray_qt_runtime/releases/download/20220503/20230202-5.12.8-ubuntu20.04-linux64.zip"
-
-unzip -q "${RUNTIME_ARCHIVE}" -d "${WORK_DIR}"
-if [[ ! -d "${WORK_DIR}/usr" ]]; then
-    printf 'error: Qt runtime archive did not contain the expected usr/ directory\n' >&2
+QT_LIB_DIR="$(dirname -- "$(ldconfig -p | awk '/libQt6Core\.so\.6 /{print $NF; exit}')")"
+if [[ -z "${QT_LIB_DIR}" || ! -d "${QT_LIB_DIR}" ]]; then
+    printf 'error: could not locate the system Qt 6 library directory\n' >&2
     exit 1
 fi
-mv -- "${WORK_DIR}/usr" "${DEST}/usr"
+
+# Copy every library the binary links (dereferencing symlinks so the
+# copied files are usable under their SONAMEs), except the base runtime.
+while IFS= read -r lib; do
+    case "$(basename -- "${lib}")" in
+        ld-linux*|libc.so.*|libm.so.*|libpthread.so.*|libdl.so.*|librt.so.*|libgcc_s.so.*|libstdc++.so.*)
+            continue
+            ;;
+    esac
+    cp -L -- "${lib}" "${DEST}/usr/lib/"
+done < <(ldd "${BUILD}/wasla" | grep -o '/[^ ]*' | sort -u)
+
+# Qt plugins (platform integration, image formats, TLS, styles, ...).
+if [[ -d "${QT_LIB_DIR}/qt6/plugins" ]]; then
+    cp -a -- "${QT_LIB_DIR}/qt6/plugins/." "${DEST}/usr/plugins/"
+elif [[ -d "${QT_LIB_DIR}/../qt6/plugins" ]]; then
+    cp -a -- "${QT_LIB_DIR}/../qt6/plugins/." "${DEST}/usr/plugins/"
+else
+    printf 'error: Qt 6 plugins directory not found under %s\n' "${QT_LIB_DIR}" >&2
+    exit 1
+fi
+
+# Qt plugins may link Qt modules the binary itself does not (for example
+# the SVG image-format plugin links libQt6Svg), so resolve the plugins'
+# own dependencies too and ship those libraries as well.
+while IFS= read -r plugin; do
+    while IFS= read -r lib; do
+        case "$(basename -- "${lib}")" in
+            ld-linux*|libc.so.*|libm.so.*|libpthread.so.*|libdl.so.*|librt.so.*|libgcc_s.so.*|libstdc++.so.*)
+                continue
+                ;;
+        esac
+        cp -L -- "${lib}" "${DEST}/usr/lib/"
+    done < <(ldd "${plugin}" | grep -o '/[^ ]*' | sort -u)
+done < <(find "${DEST}/usr/plugins" -name '*.so' -type f | sort -u)

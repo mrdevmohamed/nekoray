@@ -3,7 +3,6 @@
 #include <QApplication>
 #include <QDir>
 
-#include "3rdparty/fix_old_qt.h"
 #include "main/WaslaGui.hpp"
 
 // macOS headers (possibly OBJ-c)
