@@ -100,7 +100,6 @@ jobs:
           host: windows
           target: desktop
           arch: win64_msvc2022_64
-          modules: qtsvg qttools
       - name: Linux - Install Qt 6.4 and build tools
         if: matrix.platform == 'ubuntu-24.04'
         run: |
