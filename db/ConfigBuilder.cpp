@@ -6,6 +6,7 @@
 #include <QApplication>
 #include <QFile>
 #include <QFileInfo>
+#include <QUrl>
 
 #define BOX_UNDERLYING_DNS dataStore->core_box_underlying_dns.isEmpty() ? "local" : dataStore->core_box_underlying_dns
 
@@ -386,6 +387,77 @@ namespace WaslaGui {
 
     // SingBox
 
+    // Build a typed sing-box 1.14 DNS server object from a user-configured
+    // address string (DoH URL, tcp://, tls://, quic://, plain IP/host, or
+    // "local"). `detour` is the outbound tag the server's own traffic goes
+    // through, or empty for a direct dial. NOTE: never pass "direct" here —
+    // sing-box 1.14 rejects detouring to a bare direct outbound at startup,
+    // and omitting detour already means "dial directly".
+    QJsonObject BuildDnsServer(const QString &tag, const QString &address, const QString &detour) {
+        QJsonObject server;
+        server["tag"] = tag;
+        auto addr = address.trimmed();
+        if (addr.isEmpty() || addr == "local") {
+            server["type"] = "local";
+            return server;
+        }
+        auto setDetour = [&]() {
+            if (!detour.isEmpty()) server["detour"] = detour;
+        };
+        auto setDomainResolver = [&](const QString &host) {
+            // Domain-addressed servers need a resolver that does not depend
+            // on this server itself; dns-local (system DNS) always exists.
+            if (!IsIpAddress(host)) server["domain_resolver"] = "dns-local";
+        };
+        if (addr.startsWith("https://") || addr.startsWith("http://")) {
+            // Plain-HTTP DoH has no transport type in 1.14; treat it like
+            // HTTPS (public DoH endpoints listed as http:// also serve TLS).
+            QUrl url(addr);
+            server["type"] = "https";
+            server["server"] = url.host();
+            if (url.port() > 0) server["server_port"] = url.port();
+            if (!url.path().isEmpty()) server["path"] = url.path();
+            setDomainResolver(url.host());
+            setDetour();
+            return server;
+        }
+        if (addr.startsWith("tcp://") || addr.startsWith("tls://") || addr.startsWith("quic://")) {
+            QUrl url(addr);
+            server["type"] = addr.startsWith("tcp://") ? "tcp" : addr.startsWith("tls://") ? "tls" : "quic";
+            server["server"] = url.host();
+            if (url.port() > 0) server["server_port"] = url.port();
+            setDomainResolver(url.host());
+            setDetour();
+            return server;
+        }
+        // Plain host[:port] — UDP (legacy sing-box also defaulted bare
+        // addresses to UDP).
+        QString host = addr;
+        int port = 0;
+        if (host.startsWith('[')) {
+            auto close = host.indexOf(']');
+            if (close > 0) {
+                auto after = host.mid(close + 1);
+                host = host.mid(1, close - 1);
+                if (after.startsWith(':')) port = after.mid(1).toInt();
+            }
+        } else if (host.count(':') == 1) {
+            auto parts = host.split(':');
+            bool ok = false;
+            auto p = parts[1].toInt(&ok);
+            if (ok && p > 0 && p < 65536) {
+                host = parts[0];
+                port = p;
+            }
+        }
+        server["type"] = "udp";
+        server["server"] = host;
+        if (port > 0) server["server_port"] = port;
+        setDomainResolver(host);
+        setDetour();
+        return server;
+    }
+
     void BuildConfigSingBox(const std::shared_ptr<BuildConfigStatus> &status) {
         // Log
         status->result->coreConfig["log"] = QJsonObject{{"level", dataStore->log_level}};
@@ -472,29 +544,44 @@ namespace WaslaGui {
             IP_USER_RULE
         }
 
-        // sing-box common rule object
+        // sing-box common rule object. Returns one rule per list, plus an
+        // extra {ip_is_private: true} rule when the IP list contains
+        // geoip:private (no geoip-private.srs exists upstream). geoip:/geosite:
+        // items become rule_set references to local .srs files (sing-box
+        // 1.12 removed geoip/geosite databases); referenced sets are recorded
+        // in status->usedRuleSets for route.rule_set emission.
         auto make_rule = [&](const QStringList &list, bool isIP = false) {
+            QList<QJsonObject> rules;
             QJsonObject rule;
             //
             QJsonArray ip_cidr;
-            QJsonArray geoip;
+            QJsonArray rule_set;
+            bool hasPrivateIp = false;
             //
             QJsonArray domain_keyword;
             QJsonArray domain_subdomain;
             QJsonArray domain_regexp;
             QJsonArray domain_full;
-            QJsonArray geosite;
             for (auto item: list) {
                 if (isIP) {
                     if (item.startsWith("geoip:")) {
-                        geoip += item.replace("geoip:", "");
+                        auto name = item.mid(6);
+                        if (name == "private") {
+                            hasPrivateIp = true;
+                        } else {
+                            auto tag = "geoip-" + name;
+                            rule_set += tag;
+                            if (!status->usedRuleSets.contains(tag)) status->usedRuleSets += tag;
+                        }
                     } else {
                         ip_cidr += item;
                     }
                 } else {
                     // https://www.v2fly.org/config/dns.html#dnsobject
                     if (item.startsWith("geosite:")) {
-                        geosite += item.replace("geosite:", "");
+                        auto tag = "geosite-" + item.mid(8);
+                        rule_set += tag;
+                        if (!status->usedRuleSets.contains(tag)) status->usedRuleSets += tag;
                     } else if (item.startsWith("full:")) {
                         domain_full += item.replace("full:", "").toLower();
                     } else if (item.startsWith("domain:")) {
@@ -509,101 +596,83 @@ namespace WaslaGui {
                 }
             }
             if (isIP) {
-                if (ip_cidr.isEmpty() && geoip.isEmpty()) return rule;
-                rule["ip_cidr"] = ip_cidr;
-                rule["geoip"] = geoip;
+                if (!ip_cidr.isEmpty()) rule["ip_cidr"] = ip_cidr;
+                if (!rule_set.isEmpty()) rule["rule_set"] = rule_set;
+                if (!rule.isEmpty()) rules += rule;
+                if (hasPrivateIp) rules += QJsonObject{{"ip_is_private", true}};
             } else {
-                if (domain_keyword.isEmpty() && domain_subdomain.isEmpty() && domain_regexp.isEmpty() && domain_full.isEmpty() && geosite.isEmpty()) {
-                    return rule;
-                }
-                rule["domain"] = domain_full;
-                rule["domain_suffix"] = domain_subdomain; // v2ray Subdomain => sing-box suffix
-                rule["domain_keyword"] = domain_keyword;
-                rule["domain_regex"] = domain_regexp;
-                rule["geosite"] = geosite;
+                if (!domain_full.isEmpty()) rule["domain"] = domain_full;
+                if (!domain_subdomain.isEmpty()) rule["domain_suffix"] = domain_subdomain; // v2ray Subdomain => sing-box suffix
+                if (!domain_keyword.isEmpty()) rule["domain_keyword"] = domain_keyword;
+                if (!domain_regexp.isEmpty()) rule["domain_regex"] = domain_regexp;
+                if (!rule_set.isEmpty()) rule["rule_set"] = rule_set;
+                if (!rule.isEmpty()) rules += rule;
             }
-            return rule;
+            return rules;
         };
 
-        // final add DNS
+        // final add DNS (sing-box 1.14 typed servers)
         QJsonObject dns;
         QJsonArray dnsServers;
         QJsonArray dnsRules;
 
-        // Remote
+        // Remote (through the proxy chain)
         if (!status->forTest)
-            dnsServers += QJsonObject{
-                {"tag", "dns-remote"},
-                {"address_resolver", "dns-local"},
-                {"strategy", dataStore->routing->remote_dns_strategy},
-                {"address", dataStore->routing->remote_dns},
-                {"detour", tagProxy},
-            };
+            dnsServers += BuildDnsServer("dns-remote", dataStore->routing->remote_dns, tagProxy);
 
-        // Direct
-        QJsonObject directObj{
-            {"tag", "dns-direct"},
-            {"address_resolver", "dns-local"},
-            {"strategy", dataStore->routing->direct_dns_strategy},
-            {"address", dataStore->routing->direct_dns},
-            {"detour", "direct"},
-        };
+        // Direct (direct dial — no detour: detouring to a bare direct
+        // outbound is rejected at startup in 1.14)
+        auto directObj = BuildDnsServer("dns-direct", dataStore->routing->direct_dns, "");
         if (dataStore->routing->dns_final_out == "bypass") {
             dnsServers.prepend(directObj);
         } else {
             dnsServers.append(directObj);
         }
-        dnsRules.append(QJsonObject{
-            {"outbound", "any"},
-            {"server", "dns-direct"},
-        });
-
-        // block
-        if (!status->forTest)
-            dnsServers += QJsonObject{
-                {"tag", "dns-block"},
-                {"address", "rcode://success"},
-            };
 
         // Fakedns
         if (dataStore->fake_dns && dataStore->vpn_internal_tun && dataStore->spmode_vpn && !status->forTest) {
             dnsServers += QJsonObject{
                 {"tag", "dns-fake"},
-                {"address", "fakeip"},
-            };
-            dns["fakeip"] = QJsonObject{
-                {"enabled", true},
+                {"type", "fakeip"},
                 {"inet4_range", "198.18.0.0/15"},
                 {"inet6_range", "fc00::/18"},
             };
         }
 
-        // Underlying 100% Working DNS ?
-        dnsServers += QJsonObject{
-            {"tag", "dns-local"},
-            {"address", BOX_UNDERLYING_DNS},
-            {"detour", "direct"},
-        };
+        // Underlying 100% Working DNS (system resolver)
+        dnsServers += BuildDnsServer("dns-local", BOX_UNDERLYING_DNS, "");
+
+        // Per-server DNS strategies no longer exist in 1.14 (a `strategy`
+        // on a DNS rule is legacy and hard-fails together with `query_type`
+        // rules); use the single top-level strategy when the remote/direct
+        // settings provide one, preferring remote.
+        auto dnsStrategy = dataStore->routing->remote_dns_strategy;
+        if (dnsStrategy.isEmpty()) dnsStrategy = dataStore->routing->direct_dns_strategy;
+        if (!dnsStrategy.isEmpty()) dns["strategy"] = dnsStrategy;
 
         // sing-box dns rule object
         auto add_rule_dns = [&](const QStringList &list, const QString &server) {
-            auto rule = make_rule(list, false);
-            if (rule.isEmpty()) return;
-            rule["server"] = server;
-            dnsRules += rule;
+            for (const auto &rule: make_rule(list, false)) {
+                auto r = rule;
+                r["server"] = server;
+                dnsRules += r;
+            }
         };
         add_rule_dns(status->domainListDNSRemote, "dns-remote");
         add_rule_dns(status->domainListDNSDirect, "dns-direct");
 
-        // built-in rules
+        // built-in rules: answer A/AAAA and .lan queries with NOERROR
+        // instead of the removed rcode://success server.
         if (!status->forTest) {
             dnsRules += QJsonObject{
-                {"query_type", QJsonArray{32, 33}},
-                {"server", "dns-block"},
+                {"query_type", QJsonArray{"A", "AAAA"}},
+                {"action", "predefined"},
+                {"rcode", "NOERROR"},
             };
             dnsRules += QJsonObject{
-                {"domain_suffix", ".lan"},
-                {"server", "dns-block"},
+                {"domain_suffix", QJsonArray{".lan"}},
+                {"action", "predefined"},
+                {"rcode", "NOERROR"},
             };
         }
 
@@ -617,7 +686,6 @@ namespace WaslaGui {
 
         dns["servers"] = dnsServers;
         dns["rules"] = dnsRules;
-        dns["independent_cache"] = true;
 
         if (dataStore->routing->use_dns_object) {
             dns = QString2QJsonObject(dataStore->routing->dns_object);
@@ -636,10 +704,11 @@ namespace WaslaGui {
 
         // sing-box routing rule object
         auto add_rule_route = [&](const QStringList &list, bool isIP, const QString &out) {
-            auto rule = make_rule(list, isIP);
-            if (rule.isEmpty()) return;
-            rule["outbound"] = out;
-            status->routingRules += rule;
+            for (const auto &rule: make_rule(list, isIP)) {
+                auto r = rule;
+                r["outbound"] = out;
+                status->routingRules += r;
+            }
         };
 
         // final add user rule
