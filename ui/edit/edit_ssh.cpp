@@ -1,14 +1,19 @@
 #include "edit_ssh.h"
 #include "ui_edit_ssh.h"
 
+#include "fmt/Preset.hpp"
 #include "fmt/SSHBean.hpp"
 
 #include <QFileDialog>
 
 EditSSH::EditSSH(QWidget *parent) : QWidget(parent), ui(new Ui::EditSSH) {
     ui->setupUi(this);
+    ui->utlsFingerprint->addItems(Preset::SingBox::UtlsFingerPrint);
     connect(ui->auth_method, QOverload<int>::of(&QComboBox::currentIndexChanged), this, [=](int) {
         updateAuthFields();
+    });
+    connect(ui->transport, QOverload<int>::of(&QComboBox::currentIndexChanged), this, [=](int) {
+        updateTransportFields();
     });
     connect(ui->key_file_browse, &QPushButton::clicked, this, [=] {
         auto fn = QFileDialog::getOpenFileName(get_edit_dialog(), tr("Select private key file"), QDir::homePath(),
@@ -40,6 +45,21 @@ void EditSSH::updateAuthFields() {
     ui->private_key_passphrase->setVisible(showPassphrase);
 }
 
+void EditSSH::updateTransportFields() {
+    // Combo index: 0 Direct, 1 SSL (SNI). Later phases add more
+    // entries here; the TLS group below is the 2b set only.
+    auto isTls = ui->transport->currentIndex() == 1;
+
+    ui->sni_l->setVisible(isTls);
+    ui->sni->setVisible(isTls);
+    ui->insecure->setVisible(isTls);
+    ui->alpn_l->setVisible(isTls);
+    ui->alpn->setVisible(isTls);
+    ui->utls_l->setVisible(isTls);
+    ui->utlsFingerprint->setVisible(isTls);
+    ui->tls_note->setVisible(isTls);
+}
+
 void EditSSH::onStart(std::shared_ptr<WaslaGui::ProxyEntity> _ent) {
     this->ent = _ent;
     auto bean = this->ent->SSHBean();
@@ -63,6 +83,13 @@ void EditSSH::onStart(std::shared_ptr<WaslaGui::ProxyEntity> _ent) {
     }
     ui->auth_method->setCurrentIndex(idx);
     updateAuthFields();
+
+    ui->sni->setText(bean->transport_sni);
+    ui->insecure->setChecked(bean->transport_insecure);
+    ui->alpn->setText(bean->transport_alpn);
+    ui->utlsFingerprint->setCurrentText(bean->transport_utls_fingerprint);
+    ui->transport->setCurrentIndex(bean->transport_type == "tls" ? 1 : 0);
+    updateTransportFields();
 }
 
 bool EditSSH::onEnd() {
@@ -72,6 +99,23 @@ bool EditSSH::onEnd() {
     bean->user = ui->user->text();
     bean->host_key = ui->host_key->text().trimmed();
     bean->client_version = ui->client_version->text().trimmed();
+
+    // Only keep the transport fields that belong to the selected
+    // transport, so a TLS SNI the user switched away from is not
+    // kept (or emitted) — same convention as the auth fields above.
+    if (ui->transport->currentIndex() == 1) {
+        bean->transport_type = "tls";
+        bean->transport_sni = ui->sni->text().trimmed();
+        bean->transport_insecure = ui->insecure->isChecked();
+        bean->transport_alpn = ui->alpn->text().trimmed();
+        bean->transport_utls_fingerprint = ui->utlsFingerprint->currentText();
+    } else {
+        bean->transport_type.clear();
+        bean->transport_sni.clear();
+        bean->transport_insecure = false;
+        bean->transport_alpn.clear();
+        bean->transport_utls_fingerprint.clear();
+    }
 
     // Only keep the fields that belong to the selected auth method, so a
     // key/password the user switched away from is not kept (or emitted).

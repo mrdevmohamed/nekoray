@@ -342,6 +342,142 @@ class RepositoryIntegrityTests(unittest.TestCase):
                 f"exported ssh:// link must never contain {leaked}",
             )
 
+    def test_ssh_2b_registry_swap(self) -> None:
+        # Phase 2b: wasla_core's `ssh` type must be the custom sshx
+        # outbound (stock-compatible when no transport is set), not
+        # the stock sing-box one. include.OutboundRegistry() registers
+        # stock ssh internally, so the swap is a re-registration that
+        # overwrites it by type name — it must happen in coreContext(),
+        # which both `check` and the run CLI path share.
+        core = (ROOT / "go" / "cmd" / "wasla_core" / "core.go").read_text(
+            encoding="utf-8"
+        )
+        self.assertIn("sshx.RegisterOutbound(outboundRegistry)", core)
+        self.assertIn("include.OutboundRegistry()", core)
+        # The swap must come from the sshx package, not from a second
+        # stock registration in wasla_core itself.
+        self.assertNotIn("ssh.RegisterOutbound", core)
+
+        sshx = ROOT / "go" / "cmd" / "wasla_core" / "sshx"
+        for name in ("sshx.go", "options.go", "chain.go", "outbound.go"):
+            self.assertTrue((sshx / name).is_file(), f"sshx/{name} must exist")
+        register = (sshx / "sshx.go").read_text(encoding="utf-8")
+        self.assertIn("outbound.Register[Options](registry, C.TypeSSH, NewOutbound)", register)
+
+    def test_ssh_2b_transport_shape(self) -> None:
+        # The transport object (design §2) must carry every documented
+        # field; absent transport means stock behavior; an unknown type
+        # must be a clear error, never a silent fall-back to direct.
+        import json
+
+        sample = json.loads(
+            (ROOT / "test" / "ssh-tls-outbound-sample.json").read_text(
+                encoding="utf-8"
+            )
+        )
+        ssh = next(o for o in sample["outbounds"] if o["type"] == "ssh")
+        transport = ssh["transport"]
+        self.assertEqual(transport["type"], "tls")
+        self.assertEqual(transport["sni"], "localhost")
+        self.assertTrue(transport["insecure"])
+        self.assertEqual(transport["alpn"], ["h2", "http/1.1"])
+        self.assertEqual(transport["utls_fingerprint"], "chrome")
+
+        options = (ROOT / "go" / "cmd" / "wasla_core" / "sshx" / "options.go").read_text(
+            encoding="utf-8"
+        )
+        for field in (
+            'json:"type,omitempty"',
+            'json:"proxy_server,omitempty"',
+            'json:"proxy_port,omitempty"',
+            'json:"sni,omitempty"',
+            'json:"alpn,omitempty"',
+            'json:"insecure,omitempty"',
+            'json:"utls_fingerprint,omitempty"',
+            'json:"payload,omitempty"',
+            'json:"ws_path,omitempty"',
+            'json:"ws_host,omitempty"',
+            'json:"ws_headers,omitempty"',
+        ):
+            self.assertIn(field, options, f"transport must declare {field}")
+        self.assertIn("unknown ssh transport type", options)
+        self.assertIn("not implemented yet", options)
+        self.assertIn("ServerName", options)
+
+        chain = (ROOT / "go" / "cmd" / "wasla_core" / "sshx" / "chain.go").read_text(
+            encoding="utf-8"
+        )
+        self.assertIn("tls.NewDialer(base, tlsConfig)", chain)
+        self.assertIn("tls.NewClientWithOptions", chain)
+        self.assertIn("resolveSNI", chain)
+
+        outbound = (ROOT / "go" / "cmd" / "wasla_core" / "sshx" / "outbound.go").read_text(
+            encoding="utf-8"
+        )
+        # The copy must say how it differs from stock sing-box 1.14.7
+        # protocol/ssh, or a future upstream sync cannot be diffed.
+        self.assertIn("protocol/ssh/outbound.go", outbound)
+        self.assertIn("WASLA-2b", outbound)
+        self.assertIn("s.transportDialer.DialContext", outbound)
+
+    def test_ssh_2b_gui_transport(self) -> None:
+        # The editor offers Direct / SSL (SNI) only in this phase (no
+        # payload/WS UI yet); the TLS fields + the honesty note about
+        # uTLS must be present; the bean persists the transport fields
+        # and emits `transport` only when type != direct.
+        bean = (ROOT / "fmt" / "SSHBean.hpp").read_text(encoding="utf-8")
+        for field in (
+            "transport_type",
+            "transport_sni",
+            "transport_insecure",
+            "transport_alpn",
+            "transport_utls_fingerprint",
+        ):
+            self.assertIn(field, bean, f"SSHBean must persist {field}")
+
+        ui = (ROOT / "ui" / "edit" / "edit_ssh.ui").read_text(encoding="utf-8")
+        self.assertIn("SSL (SNI)", ui)
+        self.assertNotIn("WebSocket", ui)
+        self.assertNotIn("Custom payload", ui)
+        self.assertIn("not the fact that SSH runs inside", ui)
+
+        edit = (ROOT / "ui" / "edit" / "edit_ssh.cpp").read_text(encoding="utf-8")
+        self.assertIn("Preset::SingBox::UtlsFingerPrint", edit)
+        self.assertIn('bean->transport_type = "tls"', edit)
+
+        box = (ROOT / "fmt" / "Bean2CoreObj_box.cpp").read_text(encoding="utf-8")
+        emit = re.search(
+            r"(?ms)SSHBean::BuildCoreObjSingBox\(\)(.*?)\n    \}\n\}",
+            box,
+        )
+        self.assertIsNotNone(emit, "SSHBean::BuildCoreObjSingBox must exist")
+        self.assertIn('transport_type == "tls"', emit.group(1))
+        self.assertIn('outbound["transport"] = transport', emit.group(1))
+
+    def test_ssh_2b_link_round_trip(self) -> None:
+        # ssh://...?transport=tls&sni=... round-trips; unknown
+        # transport values are ignored on import; keys never in links.
+        link2bean = (ROOT / "fmt" / "Link2Bean.cpp").read_text(encoding="utf-8")
+        parse = re.search(
+            r"(?ms)SSHBean::TryParseLink\(.*?\n    \}",
+            link2bean,
+        )
+        self.assertIsNotNone(parse, "SSHBean::TryParseLink must exist")
+        body = parse.group(0)
+        self.assertIn('"transport"', body)
+        self.assertIn('"tls"', body)
+        self.assertIn('"sni"', body)
+
+        bean2link = (ROOT / "fmt" / "Bean2Link.cpp").read_text(encoding="utf-8")
+        export = re.search(
+            r"(?ms)SSHBean::ToShareLink\(\)(.*?)\n    \}",
+            bean2link,
+        )
+        self.assertIsNotNone(export, "SSHBean::ToShareLink must exist")
+        export_body = export.group(1)
+        self.assertIn('addQueryItem("transport", "tls")', export_body)
+        self.assertIn('addQueryItem("sni"', export_body)
+
     def test_query_stats_returns_reset_delta(self) -> None:
         # Regression test (fix/traffic-stats-reset): the GUI's
         # TrafficLooper::update_stats adds the returned value to its

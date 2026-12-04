@@ -24,6 +24,8 @@ public:
 private:
     void updateAuthFields();
 
+    void updateTransportFields();
+
     Ui::EditSSH *ui;
     std::shared_ptr<WaslaGui::ProxyEntity> ent;
 };

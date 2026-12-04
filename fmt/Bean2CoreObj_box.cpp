@@ -263,6 +263,26 @@ namespace WaslaGui_fmt {
         if (!host_key.isEmpty()) outbound["host_key"] = QJsonArray{host_key};
         if (!client_version.isEmpty()) outbound["client_version"] = client_version;
 
+        // Phase 2b: the custom `ssh` outbound (sshx) accepts a
+        // `transport` object. Direct ("" or "direct") emits nothing,
+        // so the outbound stays exactly the stock sing-box shape.
+        if (transport_type == "tls") {
+            QJsonObject transport{{"type", "tls"}};
+            if (!transport_sni.trimmed().isEmpty()) transport["sni"] = transport_sni.trimmed();
+            if (transport_insecure) transport["insecure"] = true;
+            if (!transport_alpn.trimmed().isEmpty()) {
+                QJsonArray alpnArr;
+                for (const auto &a : transport_alpn.split(",")) {
+                    if (!a.trimmed().isEmpty()) alpnArr.append(a.trimmed());
+                }
+                if (!alpnArr.isEmpty()) transport["alpn"] = alpnArr;
+            }
+            if (!transport_utls_fingerprint.isEmpty()) {
+                transport["utls_fingerprint"] = transport_utls_fingerprint;
+            }
+            outbound["transport"] = transport;
+        }
+
         result.outbound = outbound;
         return result;
     }

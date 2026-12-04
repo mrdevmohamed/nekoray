@@ -270,6 +270,18 @@ namespace WaslaGui_fmt {
         auto fingerprint = GetQueryValue(query, "fingerprint", "");
         if (!fingerprint.isEmpty()) host_key = fingerprint;
 
+        // Phase 2b transport params (design §5): transport=tls&sni=...
+        // Unknown transport values are ignored (forward-compat for
+        // later phases); keys are never in links.
+        auto transport = GetQueryValue(query, "transport", "");
+        if (transport == "tls") {
+            transport_type = "tls";
+            transport_sni = GetQueryValue(query, "sni", "");
+            transport_insecure = QStringList{"1", "true"}.contains(GetQueryValue(query, "insecure", ""));
+            transport_alpn = GetQueryValue(query, "alpn", "");
+            transport_utls_fingerprint = GetQueryValue(query, "utls", "");
+        }
+
         auth_method = auth_Password;
         return !(user.isEmpty() || serverAddress.isEmpty());
     }
