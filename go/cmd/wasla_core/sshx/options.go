@@ -15,10 +15,10 @@ type Options struct {
 }
 
 // Transport type names (design §2). `direct`, `tls`, `payload`,
-// `ws` and `wss` are implemented (Phases 2b, 2c, 2d); the rest are
-// later phases (2e tls+payload) and are rejected with a clear
-// "not yet implemented" error rather than silently falling back
-// to direct.
+// `ws`, `wss` and `tls+payload` are implemented (Phases 2b, 2c, 2d,
+// 2e); `http` stays a GUI-side detour (Phase 2a) and is rejected
+// here with a clear "not yet implemented" error rather than
+// silently falling back to direct.
 const (
 	TransportDirect     = "direct"
 	TransportTLS        = "tls"
@@ -35,14 +35,18 @@ const (
 // direct and TLS modes (the TLS terminator forwards to sshd), so no
 // separate ssh_host/ssh_port is needed in this phase.
 //
-// Phase 2c (payload) is the exception: the front is an HTTP proxy and
-// the sshd is a different host/port, so the payload template needs the
-// real sshd address for substitution ([host]/[port]/[host_port]) and
-// the SSH handshake needs it as the host-verification name. SSHHost
-// defaults to the front host and SSHPort to 22 when left empty.
+// Phase 2c (payload) is the exception, and 2e (tls+payload)
+// inherits it: the front is an HTTP proxy behind a TLS
+// terminator and the sshd is a different host/port, so the
+// payload template needs the real sshd address for substitution
+// ([host]/[port]/[host_port]) and the SSH handshake needs it as
+// the host-verification name. SSHHost defaults to the front host
+// and SSHPort to 22 when left empty.
 type TransportOptions struct {
 	// Type selects the chain: direct | tls (2b) | payload (2c) |
-	// ws | wss (2d). http and tls+payload are later phases.
+	// ws | wss (2d) | tls+payload (2e: TLS wrap, then the payload
+	// write inside the TLS stream). http is a GUI-side detour
+	// (2a), not a chain type.
 	Type string `json:"type,omitempty"`
 	// Front endpoint for http/tls/ws modes (the thing we TCP-dial).
 	// Unused in 2b: server/server_port already name the front.
@@ -88,14 +92,16 @@ func resolvedType(transport *TransportOptions) string {
 }
 
 // validateTransport rejects unknown transport types with a clear
-// error (never a silent fall-back to direct) and reports the
-// later-phase types as not yet implemented.
+// error (never a silent fall-back to direct) and reports `http`
+// as not implemented in the chain — it is a GUI-side detour
+// (Phase 2a), not a chain link. Every other type in the const
+// block is accepted (2e completes the list with tls+payload).
 func validateTransport(transport *TransportOptions) error {
 	switch resolvedType(transport) {
-	case TransportDirect, TransportTLS, TransportPayload, TransportWS, TransportWSS:
+	case TransportDirect, TransportTLS, TransportPayload, TransportWS, TransportWSS, TransportTLSPayload:
 		return nil
-	case TransportHTTP, TransportTLSPayload:
-		return E.New("ssh transport type ", transport.Type, " is not implemented yet (Phase 2d implements direct, tls, payload, ws and wss)")
+	case TransportHTTP:
+		return E.New("ssh transport type ", transport.Type, " is not implemented yet (http is a GUI-side detour in Phase 2a, not a chain link; the chain implements direct, tls, payload, ws, wss and tls+payload)")
 	default:
 		return E.New("unknown ssh transport type: ", transport.Type)
 	}

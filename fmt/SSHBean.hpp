@@ -21,7 +21,9 @@ namespace WaslaGui_fmt {
         // Phase 2b transport (TLS/SNI). transport_type "" == direct
         // (stock behavior, no `transport` object emitted). "tls" wraps
         // the SSH handshake in TLS to the front (serverAddress).
-        // Later phases add "payload"/"ws"/"wss"/"tls+payload".
+        // Phase 2e ("tls+payload") reuses the 2b TLS fields AND the
+        // 2c payload fields below — no new bean fields: the
+        // composition is transport_type + the existing fields.
         QString transport_type = "";
         QString transport_sni = "";
         bool transport_insecure = false;

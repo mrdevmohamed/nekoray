@@ -195,6 +195,11 @@
        <string>WebSocket (TLS)</string>
       </property>
      </item>
+     <item>
+      <property name="text">
+       <string>Payload + SSL</string>
+      </property>
+     </item>
     </widget>
    </item>
    <item row="10" column="0">
@@ -502,6 +507,16 @@
      </property>
      <property name="text">
       <string>WebSocket upgrades the connection to the front server — the profile Address/Port above, shown in the proxy fields — to a WebSocket stream, then starts SSH to the SSH server above (defaults: front host, port 22). Plain sshd cannot speak WebSocket: run the reference bridge (tools/ws-ssh-bridge/) in front of sshd, or use Cloudflare Tunnel. For WebSocket (TLS) the TLS fields above apply on top of the upgrade.</string>
+     </property>
+    </widget>
+   </item>
+   <item row="31" column="0" colspan="3">
+    <widget class="QLabel" name="tls_payload_note">
+     <property name="wordWrap">
+      <bool>true</bool>
+     </property>
+     <property name="text">
+      <string>Payload + SSL wraps SSH in TLS to the front server first, then writes the custom payload INSIDE the TLS stream — the payload is read by the HTTP proxy behind the TLS terminator, which forwards to sshd. Server side: a TLS terminator (stunnel, nginx stream, HAProxy) in front of an HTTP proxy; plain sshd cannot do this alone.</string>
      </property>
     </widget>
    </item>

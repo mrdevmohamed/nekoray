@@ -329,6 +329,41 @@ namespace WaslaGui_fmt {
             transport_ssh_port = sshPort > 0 ? sshPort : 22;
             auto check = GetQueryValue(query, "check_response", "");
             transport_check_response = check.isEmpty() || QStringList{"1", "true"}.contains(check);
+        } else if (transport == "tls+payload") {
+            // Phase 2e: transport=tls+payload&sni=...&insecure=1
+            // &alpn=...&utls=...&payload=<URL-encoded template>
+            // &proxy=host:port&ssh_host=&ssh_port=[&check_response=0].
+            // The union of the tls and payload import forms: the
+            // payload also accepts a `b64:` prefix, the proxy=
+            // host:port names the front endpoint (same value as the
+            // authority — it wins over the authority when both are
+            // present), and the proxy password / private keys are
+            // NEVER in links.
+            transport_type = "tls+payload";
+            transport_sni = GetQueryValue(query, "sni", "");
+            transport_insecure = QStringList{"1", "true"}.contains(GetQueryValue(query, "insecure", ""));
+            transport_alpn = GetQueryValue(query, "alpn", "");
+            transport_utls_fingerprint = GetQueryValue(query, "utls", "");
+            auto payloadParam = GetQueryValue(query, "payload", "");
+            if (payloadParam.startsWith("b64:")) {
+                transport_payload = QString::fromUtf8(QByteArray::fromBase64(payloadParam.mid(4).toUtf8()));
+            } else {
+                transport_payload = payloadParam;
+            }
+            auto proxy = GetQueryValue(query, "proxy", "");
+            auto sep = proxy.lastIndexOf(':');
+            if (sep > 0) {
+                serverAddress = proxy.left(sep);
+                auto port = proxy.mid(sep + 1).toInt();
+                if (port > 0) serverPort = port;
+            } else if (!proxy.isEmpty()) {
+                serverAddress = proxy;
+            }
+            transport_ssh_host = GetQueryValue(query, "ssh_host", "");
+            auto sshPort = GetQueryValue(query, "ssh_port", "").toInt();
+            transport_ssh_port = sshPort > 0 ? sshPort : 22;
+            auto check = GetQueryValue(query, "check_response", "");
+            transport_check_response = check.isEmpty() || QStringList{"1", "true"}.contains(check);
         } else if (transport == "ws" || transport == "wss") {
             // Phase 2d: transport=ws|wss&path=/...&host=<WS Host
             // header>[&sni=...&insecure=1&alpn=...&utls=... for wss]

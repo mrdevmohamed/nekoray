@@ -35,15 +35,17 @@ func TestValidateTransport(t *testing.T) {
 	if err := validateTransport(&TransportOptions{Type: "wss"}); err != nil {
 		t.Fatalf("wss must be valid (Phase 2d): %v", err)
 	}
+	if err := validateTransport(&TransportOptions{Type: "tls+payload"}); err != nil {
+		t.Fatalf("tls+payload must be valid (Phase 2e: TLS link + payload link): %v", err)
+	}
 	// Unknown type: clear error, never a silent fall-back to direct.
 	if err := validateTransport(&TransportOptions{Type: "bogus"}); err == nil {
 		t.Fatalf("unknown transport type must error")
 	}
-	// Later-phase types: known but not implemented yet.
-	for _, typ := range []string{"http", "tls+payload"} {
-		if err := validateTransport(&TransportOptions{Type: typ}); err == nil {
-			t.Fatalf("transport type %q must error as not implemented yet", typ)
-		}
+	// http is a GUI-side detour (Phase 2a), not a chain link: it
+	// is the only known type still rejected here.
+	if err := validateTransport(&TransportOptions{Type: "http"}); err == nil {
+		t.Fatalf("transport type %q must error as not implemented in the chain", "http")
 	}
 }
 
