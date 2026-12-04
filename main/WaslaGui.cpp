@@ -350,6 +350,7 @@ namespace WaslaGui {
         _add(new configItem("block_domain", &this->block_domain, itemType::string));
         _add(new configItem("def_outbound", &this->def_outbound, itemType::string));
         _add(new configItem("custom", &this->custom, itemType::string));
+        _add(new configItem("host_profile_routes", &this->host_profile_routes, itemType::string));
         //
         _add(new configItem("remote_dns", &this->remote_dns, itemType::string));
         _add(new configItem("remote_dns_strategy", &this->remote_dns_strategy, itemType::string));

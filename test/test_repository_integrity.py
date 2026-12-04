@@ -1309,6 +1309,148 @@ class RepositoryIntegrityTests(unittest.TestCase):
         )
         self.assertIn('transport_type == "tls+payload"', builder)
 
+    def test_host_profile_routes_storage(self) -> None:
+        # Phase A (host -> profile routing): the table is stored as a
+        # JSON string on Routing, like custom / custom_route_global.
+        datastore = (ROOT / "main" / "WaslaGui_DataStore.hpp").read_text(
+            encoding="utf-8"
+        )
+        self.assertIn('QString host_profile_routes = "[]";', datastore)
+
+        gui = (ROOT / "main" / "WaslaGui.cpp").read_text(encoding="utf-8")
+        self.assertIn(
+            '_add(new configItem("host_profile_routes", '
+            "&this->host_profile_routes, itemType::string));",
+            gui,
+        )
+
+    def test_host_profile_routes_config_builder(self) -> None:
+        # Phase A: BuildHostProfileRoutes emits each referenced profile
+        # as a route-<id> outbound and a per-row rule, ahead of the user
+        # proxy/direct/block rules (first-match-wins).
+        builder = (ROOT / "db" / "ConfigBuilder.cpp").read_text(
+            encoding="utf-8"
+        )
+        helper = re.search(
+            r"(?ms)void BuildHostProfileRoutes\(.*?\n    \}\n",
+            builder,
+        )
+        self.assertIsNotNone(
+            helper, "BuildHostProfileRoutes must exist in ConfigBuilder.cpp"
+        )
+        body = helper.group(0)
+
+        # Malformed JSON is treated as empty, never a hard fail.
+        self.assertIn("QJsonDocument::fromJson", body)
+        self.assertIn("if (!doc.isArray()) return;", body)
+        # Row validation: empty pattern, missing/non-numeric profile_id.
+        self.assertIn('if (pattern.isEmpty()) continue;', body)
+        self.assertIn('if (!row["profile_id"].isDouble()) continue;', body)
+        # Deleted profile: GetProfile returns null -> skip row.
+        self.assertIn("profileManager->GetProfile(profileId)", body)
+        self.assertIn("if (ent == nullptr) continue;", body)
+        # v1: chains are not route targets.
+        self.assertIn('if (ent->type == "chain") continue;', body)
+        # Started profile dedupes to the main outbound (tagProxy, i.e.
+        # "proxy"); the same profile in two rows is emitted once.
+        self.assertIn("if (profileId == status->ent->id)", body)
+        self.assertIn("tag = tagProxy;", body)
+        self.assertIn("emitted.contains(profileId)", body)
+        # Route-target outbounds go through the chain path with an exact
+        # route-<id> tag, and the main profile's traffic stat is
+        # saved/restored around the build.
+        self.assertIn('"route-" + Int2String(profileId)', body)
+        self.assertIn("BuildChainInternal(1, {ent}, status, tag);", body)
+        self.assertIn(
+            "auto savedOutboundStat = status->result->outboundStat;", body
+        )
+        self.assertIn(
+            "status->result->outboundStat = savedOutboundStat;", body
+        )
+        # Domain patterns mirror to the remote-DNS list (resolved via the
+        # main proxy, not the route target), like proxy_domain.
+        self.assertIn("status->domainListDNSRemote += pattern;", body)
+        # Per-row rules use make_rule with a single-item list and point
+        # at the target tag.
+        self.assertIn("make_rule({pattern}, isIP)", body)
+        self.assertIn('r["outbound"] = tag;', body)
+
+        # The tag override must win over the g-<id> rename for a
+        # single-profile call, and a route target that is already global
+        # under another tag must still get its own outbound.
+        chain = re.search(
+            r"(?ms)QString BuildChainInternal\(.*?\n    \}\n",
+            builder,
+        )
+        self.assertIsNotNone(chain, "BuildChainInternal must exist")
+        chain_body = chain.group(0)
+        self.assertIn('tagOut = "g-" + Int2String(ent->id);', chain_body)
+        override = 'if (!tagOverride.isEmpty()) {\n                tagOut = tagOverride;\n            }'
+        self.assertIn(override, chain_body)
+        self.assertLess(
+            chain_body.index('tagOut = "g-"'),
+            chain_body.index("tagOut = tagOverride;"),
+            "the route-<id> override must win over the g-<id> rename",
+        )
+        self.assertIn(
+            "tagOverride.isEmpty() && status->globalProfiles.contains(ent->id)",
+            chain_body,
+        )
+
+        # Call site: after the direct/bypass/block outbounds and before
+        # the outbounds are snapshotted into coreConfig, so the
+        # route-target outbounds exist in the emitted config; the rules
+        # land before the user proxy/direct/block rules.
+        call = "BuildHostProfileRoutes(status, tagProxy, make_rule);"
+        self.assertIn(call, builder)
+        self.assertLess(
+            builder.index(call),
+            builder.index('coreConfig.insert("outbounds", status->outbounds)'),
+        )
+        self.assertLess(
+            builder.index(call),
+            builder.index("// final add user rule"),
+        )
+
+    def test_host_route_sample_config(self) -> None:
+        # The sample is what BuildHostProfileRoutes generates for one
+        # row {"pattern": "example.com", "profile_id": 12}: a route-12
+        # outbound plus a rule pointing at it. `wasla_core check`
+        # validates it against the real sing-box parser (see
+        # verification notes); this test pins the shape statically.
+        import json
+
+        sample = json.loads(
+            (ROOT / "test" / "host-route-sample.json").read_text(
+                encoding="utf-8"
+            )
+        )
+        tags = {o["tag"] for o in sample["outbounds"]}
+        self.assertIn("route-12", tags)
+        self.assertIn("proxy", tags)
+        route = next(
+            o for o in sample["outbounds"] if o["tag"] == "route-12"
+        )
+        self.assertEqual(route["type"], "socks")
+        rule = next(
+            r
+            for r in sample["route"]["rules"]
+            if r.get("outbound") == "route-12"
+        )
+        self.assertEqual(rule["domain_suffix"], ["example.com"])
+        for r in sample["route"]["rules"]:
+            self.assertIn(
+                r["outbound"],
+                tags,
+                "every route rule must point at an outbound in the config",
+            )
+        for r in sample["dns"]["rules"]:
+            self.assertIn(
+                r["server"],
+                {s["tag"] for s in sample["dns"]["servers"]},
+                "every dns rule must point at a dns server in the config",
+            )
+
     def test_query_stats_returns_reset_delta(self) -> None:
         # Regression test (fix/traffic-stats-reset): the GUI's
         # TrafficLooper::update_stats adds the returned value to its

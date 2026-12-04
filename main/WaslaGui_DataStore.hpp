@@ -12,6 +12,7 @@ namespace WaslaGui {
         QString block_domain;
         QString def_outbound = "proxy";
         QString custom = "{\"rules\": []}";
+        QString host_profile_routes = "[]";
 
         // DNS
         QString remote_dns = "https://dns.google/dns-query";
