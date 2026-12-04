@@ -14,9 +14,9 @@ type Options struct {
 	Transport *TransportOptions `json:"transport,omitempty"`
 }
 
-// Transport type names (design §2). `direct`, `tls` and `payload`
-// are implemented (Phases 2b, 2c); the rest are later phases (2d
-// ws/wss, 2e tls+payload) and are rejected with a clear
+// Transport type names (design §2). `direct`, `tls`, `payload`,
+// `ws` and `wss` are implemented (Phases 2b, 2c, 2d); the rest are
+// later phases (2e tls+payload) and are rejected with a clear
 // "not yet implemented" error rather than silently falling back
 // to direct.
 const (
@@ -41,8 +41,8 @@ const (
 // the SSH handshake needs it as the host-verification name. SSHHost
 // defaults to the front host and SSHPort to 22 when left empty.
 type TransportOptions struct {
-	// Type selects the chain: direct | tls (2b) | payload (2c).
-	// http, ws, wss, tls+payload are later phases.
+	// Type selects the chain: direct | tls (2b) | payload (2c) |
+	// ws | wss (2d). http and tls+payload are later phases.
 	Type string `json:"type,omitempty"`
 	// Front endpoint for http/tls/ws modes (the thing we TCP-dial).
 	// Unused in 2b: server/server_port already name the front.
@@ -70,7 +70,9 @@ type TransportOptions struct {
 	UTLSFingerprint string `json:"utls_fingerprint,omitempty"`
 	// Raw payload template (Phase 2c). Parsed but unused in 2b.
 	Payload string `json:"payload,omitempty"`
-	// WebSocket endpoint (Phase 2d). Parsed but unused in 2b.
+	// WebSocket endpoint (Phase 2d). WSPath defaults to "/" and
+	// WSHost to the front host when empty; WSHeaders are extra
+	// headers sent on the upgrade request.
 	WSPath    string            `json:"ws_path,omitempty"`
 	WSHost    string            `json:"ws_host,omitempty"`
 	WSHeaders map[string]string `json:"ws_headers,omitempty"`
@@ -90,10 +92,10 @@ func resolvedType(transport *TransportOptions) string {
 // later-phase types as not yet implemented.
 func validateTransport(transport *TransportOptions) error {
 	switch resolvedType(transport) {
-	case TransportDirect, TransportTLS, TransportPayload:
+	case TransportDirect, TransportTLS, TransportPayload, TransportWS, TransportWSS:
 		return nil
-	case TransportHTTP, TransportWS, TransportWSS, TransportTLSPayload:
-		return E.New("ssh transport type ", transport.Type, " is not implemented yet (Phase 2c implements direct, tls and payload)")
+	case TransportHTTP, TransportTLSPayload:
+		return E.New("ssh transport type ", transport.Type, " is not implemented yet (Phase 2d implements direct, tls, payload, ws and wss)")
 	default:
 		return E.New("unknown ssh transport type: ", transport.Type)
 	}

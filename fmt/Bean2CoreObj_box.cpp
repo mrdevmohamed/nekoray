@@ -303,6 +303,47 @@ namespace WaslaGui_fmt {
             outbound["transport"] = transport;
         }
 
+        // Phase 2d: WebSocket. The outbound's own
+        // server/server_port stay the FRONT WS endpoint (the profile
+        // Address/Port — the TCP dial target); the real sshd lives
+        // in the transport object (ssh_host/ssh_port) when it
+        // differs from the front, same as payload. An empty ws_path
+        // means "/" and an empty ws_host means the front host — the
+        // core resolves those defaults. Extra headers are one
+        // "Name: value" line each; for wss the 2b TLS fields apply
+        // on top of the WS upgrade.
+        if (transport_type == "ws" || transport_type == "wss") {
+            QJsonObject transport{{"type", transport_type}};
+            if (!transport_ws_path.trimmed().isEmpty()) transport["ws_path"] = transport_ws_path.trimmed();
+            if (!transport_ws_host.trimmed().isEmpty()) transport["ws_host"] = transport_ws_host.trimmed();
+            QJsonObject wsHeaders;
+            for (const auto &line : transport_ws_headers.split("\n")) {
+                auto sep = line.indexOf(':');
+                if (sep <= 0) continue;
+                auto name = line.left(sep).trimmed();
+                auto value = line.mid(sep + 1).trimmed();
+                if (!name.isEmpty() && !value.isEmpty()) wsHeaders[name] = value;
+            }
+            if (!wsHeaders.isEmpty()) transport["ws_headers"] = wsHeaders;
+            if (!transport_ssh_host.trimmed().isEmpty()) transport["ssh_host"] = transport_ssh_host.trimmed();
+            if (transport_ssh_port > 0 && transport_ssh_port != 22) transport["ssh_port"] = transport_ssh_port;
+            if (transport_type == "wss") {
+                if (!transport_sni.trimmed().isEmpty()) transport["sni"] = transport_sni.trimmed();
+                if (transport_insecure) transport["insecure"] = true;
+                if (!transport_alpn.trimmed().isEmpty()) {
+                    QJsonArray alpnArr;
+                    for (const auto &a : transport_alpn.split(",")) {
+                        if (!a.trimmed().isEmpty()) alpnArr.append(a.trimmed());
+                    }
+                    if (!alpnArr.isEmpty()) transport["alpn"] = alpnArr;
+                }
+                if (!transport_utls_fingerprint.isEmpty()) {
+                    transport["utls_fingerprint"] = transport_utls_fingerprint;
+                }
+            }
+            outbound["transport"] = transport;
+        }
+
         // Phase 2a: HTTP proxy (CONNECT) via detour. No `transport`
         // object and no core change: the stock sing-box `http`
         // outbound (option/simple.go: DialerOptions + ServerOptions +

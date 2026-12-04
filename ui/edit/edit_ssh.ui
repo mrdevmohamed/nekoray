@@ -185,6 +185,16 @@
        <string>Custom payload</string>
       </property>
      </item>
+     <item>
+      <property name="text">
+       <string>WebSocket</string>
+      </property>
+     </item>
+     <item>
+      <property name="text">
+       <string>WebSocket (TLS)</string>
+      </property>
+     </item>
     </widget>
    </item>
    <item row="10" column="0">
@@ -440,6 +450,58 @@
      </property>
      <property name="text">
       <string>Custom payload writes the template to the front proxy — the profile Address/Port above, shown in the proxy fields — after TCP connect, then starts SSH to the SSH server above. The response check (on by default) rejects anything but HTTP 200/101 with a clear error naming the status code; turn it off only if the front sends no response at all.</string>
+     </property>
+    </widget>
+   </item>
+   <item row="27" column="0">
+    <widget class="QLabel" name="ws_path_l">
+     <property name="text">
+      <string>WS path</string>
+     </property>
+    </widget>
+   </item>
+   <item row="27" column="1" colspan="2">
+    <widget class="MyLineEdit" name="ws_path">
+     <property name="placeholderText">
+      <string>/ (must start with /)</string>
+     </property>
+    </widget>
+   </item>
+   <item row="28" column="0">
+    <widget class="QLabel" name="ws_host_l">
+     <property name="text">
+      <string>WS Host header</string>
+     </property>
+    </widget>
+   </item>
+   <item row="28" column="1" colspan="2">
+    <widget class="MyLineEdit" name="ws_host">
+     <property name="placeholderText">
+      <string>Defaults to the front host</string>
+     </property>
+    </widget>
+   </item>
+   <item row="29" column="0">
+    <widget class="QLabel" name="ws_headers_l">
+     <property name="text">
+      <string>Extra headers</string>
+     </property>
+    </widget>
+   </item>
+   <item row="29" column="1" colspan="2">
+    <widget class="QPlainTextEdit" name="ws_headers">
+     <property name="placeholderText">
+      <string>One "Name: value" header per line, e.g. User-Agent: Wasla/2.0</string>
+     </property>
+    </widget>
+   </item>
+   <item row="30" column="0" colspan="3">
+    <widget class="QLabel" name="ws_note">
+     <property name="wordWrap">
+      <bool>true</bool>
+     </property>
+     <property name="text">
+      <string>WebSocket upgrades the connection to the front server — the profile Address/Port above, shown in the proxy fields — to a WebSocket stream, then starts SSH to the SSH server above (defaults: front host, port 22). Plain sshd cannot speak WebSocket: run the reference bridge (tools/ws-ssh-bridge/) in front of sshd, or use Cloudflare Tunnel. For WebSocket (TLS) the TLS fields above apply on top of the upgrade.</string>
      </property>
     </widget>
    </item>

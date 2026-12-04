@@ -50,6 +50,21 @@ namespace WaslaGui_fmt {
         // The 2a proxy fields are NOT reused here: the front is the
         // profile address, not a second endpoint.
         QString transport_payload = "";
+
+        // Phase 2d transport (WebSocket). transport_type "ws" /
+        // "wss" dials the FRONT WS endpoint (serverAddress/
+        // serverPort — the profile's Address/Port at the top of the
+        // dialog) over plain TCP, upgrades it to WebSocket, then
+        // starts SSH to the real sshd (transport_ssh_host/
+        // transport_ssh_port — empty host means the front host,
+        // port defaults to 22, same as payload). ws_path defaults
+        // to "/" and ws_host to the front host when empty; the
+        // extra headers are one "Name: value" line each. For wss
+        // the TLS group (sni/insecure/alpn/utls_fingerprint, the
+        // 2b fields) applies on top of the WS upgrade.
+        QString transport_ws_path = "/";
+        QString transport_ws_host = "";
+        QString transport_ws_headers = "";
         QString transport_ssh_host = "";
         int transport_ssh_port = 22;
         bool transport_check_response = true;
@@ -75,6 +90,9 @@ namespace WaslaGui_fmt {
             _add(new configItem("transport_proxy_user", &transport_proxy_user, itemType::string));
             _add(new configItem("transport_proxy_password", &transport_proxy_password, itemType::string));
             _add(new configItem("transport_payload", &transport_payload, itemType::string));
+            _add(new configItem("transport_ws_path", &transport_ws_path, itemType::string));
+            _add(new configItem("transport_ws_host", &transport_ws_host, itemType::string));
+            _add(new configItem("transport_ws_headers", &transport_ws_headers, itemType::string));
             _add(new configItem("transport_ssh_host", &transport_ssh_host, itemType::string));
             _add(new configItem("transport_ssh_port", &transport_ssh_port, itemType::integer));
             _add(new configItem("transport_check_response", &transport_check_response, itemType::boolean));

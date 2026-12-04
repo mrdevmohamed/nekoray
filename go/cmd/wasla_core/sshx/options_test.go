@@ -29,12 +29,18 @@ func TestValidateTransport(t *testing.T) {
 	if err := validateTransport(&TransportOptions{Type: "payload"}); err != nil {
 		t.Fatalf("payload must be valid (Phase 2c): %v", err)
 	}
+	if err := validateTransport(&TransportOptions{Type: "ws"}); err != nil {
+		t.Fatalf("ws must be valid (Phase 2d): %v", err)
+	}
+	if err := validateTransport(&TransportOptions{Type: "wss"}); err != nil {
+		t.Fatalf("wss must be valid (Phase 2d): %v", err)
+	}
 	// Unknown type: clear error, never a silent fall-back to direct.
 	if err := validateTransport(&TransportOptions{Type: "bogus"}); err == nil {
 		t.Fatalf("unknown transport type must error")
 	}
 	// Later-phase types: known but not implemented yet.
-	for _, typ := range []string{"http", "ws", "wss", "tls+payload"} {
+	for _, typ := range []string{"http", "tls+payload"} {
 		if err := validateTransport(&TransportOptions{Type: typ}); err == nil {
 			t.Fatalf("transport type %q must error as not implemented yet", typ)
 		}
