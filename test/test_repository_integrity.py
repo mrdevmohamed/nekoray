@@ -108,6 +108,17 @@ class RepositoryIntegrityTests(unittest.TestCase):
         self.assertNotIn("actions/upload-artifact@v3", workflow)
         self.assertNotIn("actions/download-artifact@v3", workflow)
 
+    def test_release_step_generates_release_notes(self) -> None:
+        # Releases used to ship with an empty body (v2.0.0-v2.0.3): ghr
+        # only sets a body with -b, which was never passed. The Release
+        # step must generate notes from the tag and pass them to ghr.
+        workflow = (ROOT / ".github" / "workflows" / "build-wasla-cmake.yml").read_text(
+            encoding="utf-8"
+        )
+        self.assertIn("releases/generate-notes", workflow)
+        self.assertIn('-b "$NOTES"', workflow)
+        self.assertIn("./ghr -delete", workflow)
+
     def test_qt6_only(self) -> None:
         # Qt 5 is no longer supported anywhere in the build.
         self.assertRegex(self.cmake, r"set\(\s*QT_VERSION_MAJOR\s+6\s*\)")
@@ -701,10 +712,10 @@ class RepositoryIntegrityTests(unittest.TestCase):
         self.assertIn("resolveSSHHost", options)
         self.assertIn("resolveSSHPort", options)
         self.assertIn("responseCheckEnabled", options)
-        # NOTE (Phase 2e): tls+payload joined the accepted list —
-        # the 2c-era assertion pinned the five-type list; the 2e
-        # test below owns the full list.
-        self.assertIn("TransportDirect, TransportTLS, TransportPayload, TransportWS, TransportWSS, TransportTLSPayload:", options)
+        # NOTE (Phase 2d): ws/wss joined the accepted list — the
+        # 2c-era assertion pinned the three-type list; the 2d test
+        # below owns the full list.
+        self.assertIn("TransportDirect, TransportTLS, TransportPayload, TransportWS, TransportWSS:", options)
         # The SSH host-verification name is the real sshd host, not
         # the dialled front.
         outbound = (ROOT / "go" / "cmd" / "wasla_core" / "sshx" / "outbound.go").read_text(
@@ -921,13 +932,10 @@ class RepositoryIntegrityTests(unittest.TestCase):
         options = (ROOT / "go" / "cmd" / "wasla_core" / "sshx" / "options.go").read_text(
             encoding="utf-8"
         )
-        self.assertIn("TransportDirect, TransportTLS, TransportPayload, TransportWS, TransportWSS, TransportTLSPayload:", options)
-        # NOTE (Phase 2e): tls+payload joined the accepted list —
-        # only http (a GUI-side detour, Phase 2a) is still
-        # unimplemented in the chain now. The 2e test below owns
-        # the full list.
-        self.assertIn("case TransportHTTP:", options)
-        self.assertNotIn("TransportHTTP, TransportTLSPayload:", options)
+        self.assertIn("TransportDirect, TransportTLS, TransportPayload, TransportWS, TransportWSS:", options)
+        # Only http and tls+payload are still unimplemented now.
+        self.assertIn("TransportHTTP, TransportTLSPayload:", options)
+        self.assertNotIn("TransportWS, TransportWSS, TransportTLSPayload:", options)
 
     def test_ssh_2d_bridge(self) -> None:
         # Phase 2d: the reference WS->TCP bridge (tools/ws-ssh-bridge/)
@@ -1106,197 +1114,6 @@ class RepositoryIntegrityTests(unittest.TestCase):
                 export_body,
                 f"exported ssh:// link must never contain {leaked}",
             )
-
-    def test_ssh_2e_tls_payload_chain(self) -> None:
-        # Phase 2e: composition of 2b + 2c, no new dialer code.
-        # buildChain appends BOTH existing links in order for
-        # tls+payload — tlsLink first, payloadLink second — so the
-        # payload is written INSIDE the TLS stream (chain.go pins
-        # the fixed order: TLS first, then WS, then payload).
-        # validateTransport accepts tls+payload now; http stays a
-        # GUI-side detour (2a) and is the only known type still
-        # rejected in the chain. The Go-level order proof lives in
-        # sshx/chain_test.go (outer dialer = payloadDialer wrapping
-        # a tls.Dialer); this test pins the source shape.
-        chain = (ROOT / "go" / "cmd" / "wasla_core" / "sshx" / "chain.go").read_text(
-            encoding="utf-8"
-        )
-        self.assertIn("TransportTLSPayload:", chain)
-        case = re.search(
-            r"(?ms)case TransportTLSPayload:(.*?)\n\t\}",
-            chain,
-        )
-        self.assertIsNotNone(case, "buildChain must have a tls+payload case")
-        body = case.group(1)
-        self.assertIn("tlsLink(logger, serverAddr, transport)", body)
-        self.assertIn("payloadLink(ctx, logger, serverAddr, transport)", body)
-        # TLS link appended BEFORE the payload link — the order is
-        # the whole feature.
-        self.assertLess(
-            body.index("tlsLink(logger, serverAddr, transport)"),
-            body.index("payloadLink(ctx, logger, serverAddr, transport)"),
-            "tls+payload must append the TLS link before the payload link",
-        )
-        self.assertNotIn("func tlsPayloadLink", chain)
-
-        options = (ROOT / "go" / "cmd" / "wasla_core" / "sshx" / "options.go").read_text(
-            encoding="utf-8"
-        )
-        self.assertIn("TransportDirect, TransportTLS, TransportPayload, TransportWS, TransportWSS, TransportTLSPayload:", options)
-        self.assertIn("case TransportHTTP:", options)
-        self.assertNotIn("TransportHTTP, TransportTLSPayload:", options)
-        # No new transport fields: the composition reuses the 2b
-        # TLS fields + the 2c payload fields.
-        self.assertIn('json:"payload,omitempty"', options)
-        self.assertIn('json:"ssh_host,omitempty"', options)
-        self.assertIn('json:"check_response,omitempty"', options)
-
-        self.assertTrue(
-            (ROOT / "go" / "cmd" / "wasla_core" / "sshx" / "chain_test.go").is_file(),
-            "sshx/chain_test.go must pin the tls+payload link order",
-        )
-        chain_test = (ROOT / "go" / "cmd" / "wasla_core" / "sshx" / "chain_test.go").read_text(
-            encoding="utf-8"
-        )
-        self.assertIn("TestBuildChainTLSPayloadOrder", chain_test)
-        self.assertIn("*payloadDialer", chain_test)
-        self.assertIn("tls.Dialer", chain_test)
-
-    def test_ssh_2e_tls_payload_emission(self) -> None:
-        # Phase 2e: the bean emits a `transport` object that is the
-        # union of the tls and payload emissions — type
-        # "tls+payload" + sni/insecure/alpn/utls + payload +
-        # ssh_host/ssh_port + check_response — while the outbound's
-        # own server/server_port stay the FRONT (the TLS terminator,
-        # the profile Address/Port). The sample config is exactly
-        # what the bean emits; `wasla_core check` validates it
-        # against the real sing-box parser (see verification notes).
-        # No new bean fields: the composition reuses the 2b + 2c
-        # fields.
-        import json
-
-        bean = (ROOT / "fmt" / "SSHBean.hpp").read_text(encoding="utf-8")
-        self.assertIn("tls+payload", bean)
-
-        sample = json.loads(
-            (ROOT / "test" / "ssh-tls-payload-outbound-sample.json").read_text(
-                encoding="utf-8"
-            )
-        )
-        ssh = next(o for o in sample["outbounds"] if o["type"] == "ssh")
-        self.assertEqual(ssh["server"], "127.0.0.1")
-        self.assertEqual(ssh["server_port"], 18443)
-        transport = ssh["transport"]
-        self.assertEqual(transport["type"], "tls+payload")
-        self.assertEqual(transport["sni"], "localhost")
-        self.assertTrue(transport["insecure"])
-        self.assertEqual(transport["alpn"], ["h2", "http/1.1"])
-        self.assertEqual(transport["utls_fingerprint"], "chrome")
-        self.assertEqual(
-            transport["payload"],
-            "CONNECT [host_port] HTTP/1.1[crlf]Host: [host_port][crlf][crlf]",
-        )
-        self.assertEqual(transport["ssh_host"], "127.0.0.1")
-        self.assertEqual(transport["ssh_port"], 2222)
-        self.assertTrue(transport["check_response"])
-
-        box = (ROOT / "fmt" / "Bean2CoreObj_box.cpp").read_text(encoding="utf-8")
-        emit = re.search(
-            r"(?ms)SSHBean::BuildCoreObjSingBox\(\)(.*?)\n    \}\n\}",
-            box,
-        )
-        self.assertIsNotNone(emit, "SSHBean::BuildCoreObjSingBox must exist")
-        body = emit.group(1)
-        self.assertIn('transport_type == "tls+payload"', body)
-        self.assertIn('{"type", "tls+payload"}', body)
-        self.assertIn('"payload", transport_payload', body)
-        self.assertIn('"sni"', body)
-        self.assertIn('"insecure"', body)
-        self.assertIn('"alpn"', body)
-        self.assertIn('"utls_fingerprint"', body)
-        self.assertIn('"ssh_host"', body)
-        self.assertIn('"ssh_port"', body)
-        self.assertIn('"check_response"', body)
-        self.assertIn("Custom payload is empty", body)
-
-    def test_ssh_2e_gui_tls_payload(self) -> None:
-        # Phase 2e: the editor offers Payload + SSL as transport
-        # index 6 (0 Direct, 1 SSL (SNI), 2 HTTP proxy, 3 Custom
-        # payload, 4 WebSocket, 5 WebSocket (TLS)) and shows BOTH
-        # field groups together — the 2b TLS group AND the 2c
-        # payload group (preset menu, text area, legend, sshd
-        # host/port, response-check toggle) — reusing the existing
-        # widgets, no duplicates. Switching away clears both
-        # groups' fields, same convention as the other modes.
-        ui = (ROOT / "ui" / "edit" / "edit_ssh.ui").read_text(encoding="utf-8")
-        self.assertIn("Payload + SSL", ui)
-        self.assertIn('name="tls_payload_note"', ui)
-        self.assertIn("INSIDE the TLS stream", ui)
-
-        edit = (ROOT / "ui" / "edit" / "edit_ssh.cpp").read_text(encoding="utf-8")
-        self.assertIn('bean->transport_type = "tls+payload"', edit)
-        self.assertIn("currentIndex() == 6", edit)
-        self.assertIn("isTlsPayload", edit)
-        self.assertIn("isTls || isWss || isTlsPayload", edit)
-        self.assertIn("isPayload || isTlsPayload", edit)
-        self.assertIn("isPayload || isWs || isTlsPayload", edit)
-
-    def test_ssh_2e_link_round_trip(self) -> None:
-        # ssh://...?transport=tls+payload&sni=...&insecure=1&alpn=...
-        # &utls=...&payload=<URL-encoded template>&proxy=host:port
-        # &ssh_host=&ssh_port=[&check_response=0] round-trips —
-        # the union of the tls and payload link forms. The payload
-        # also accepts a `b64:` form; proxy passwords and private
-        # keys are NEVER in links.
-        link2bean = (ROOT / "fmt" / "Link2Bean.cpp").read_text(encoding="utf-8")
-        parse = re.search(
-            r"(?ms)SSHBean::TryParseLink\(.*?\n    \}",
-            link2bean,
-        )
-        self.assertIsNotNone(parse, "SSHBean::TryParseLink must exist")
-        body = parse.group(0)
-        self.assertIn('"tls+payload"', body)
-        self.assertIn('"sni"', body)
-        self.assertIn('"utls"', body)
-        self.assertIn('"payload"', body)
-        self.assertIn('"proxy"', body)
-        self.assertIn('"ssh_host"', body)
-        self.assertIn('"ssh_port"', body)
-        self.assertIn('"check_response"', body)
-        self.assertIn('"b64:"', body)
-        self.assertIn("transport_payload", body)
-        self.assertNotIn("transport_proxy_password", body)
-
-        bean2link = (ROOT / "fmt" / "Bean2Link.cpp").read_text(encoding="utf-8")
-        export = re.search(
-            r"(?ms)SSHBean::ToShareLink\(\)(.*?)\n    \}",
-            bean2link,
-        )
-        self.assertIsNotNone(export, "SSHBean::ToShareLink must exist")
-        export_body = export.group(1)
-        self.assertIn('addQueryItem("transport", "tls+payload")', export_body)
-        self.assertIn('addQueryItem("sni",', export_body)
-        self.assertIn('addQueryItem("utls",', export_body)
-        self.assertIn('addQueryItem("payload",', export_body)
-        self.assertIn('addQueryItem("proxy",', export_body)
-        self.assertIn('addQueryItem("ssh_host",', export_body)
-        self.assertIn('addQueryItem("ssh_port",', export_body)
-        self.assertIn('addQueryItem("check_response",', export_body)
-        for leaked in ("private_key", "private_key_path", "passphrase", "transport_proxy_password"):
-            self.assertNotIn(
-                leaked,
-                export_body,
-                f"exported ssh:// link must never contain {leaked}",
-            )
-
-    def test_ssh_2e_config_builder_dns(self) -> None:
-        # Phase 2e: ConfigBuilder resolves the real sshd host
-        # (transport_ssh_host) directly for tls+payload too — the
-        # payload inside the TLS stream names it, same as payload.
-        builder = (ROOT / "db" / "ConfigBuilder.cpp").read_text(
-            encoding="utf-8"
-        )
-        self.assertIn('transport_type == "tls+payload"', builder)
 
     def test_query_stats_returns_reset_delta(self) -> None:
         # Regression test (fix/traffic-stats-reset): the GUI's
