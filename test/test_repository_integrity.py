@@ -1508,8 +1508,23 @@ class RepositoryIntegrityTests(unittest.TestCase):
         # Deleted profile: GetProfile returns null -> skip row.
         self.assertIn("profileManager->GetProfile(profileId)", body)
         self.assertIn("if (ent == nullptr) continue;", body)
-        # v1: chains are not route targets.
-        self.assertIn('if (ent->type == "chain") continue;', body)
+        # Chains ARE route targets now: members resolve like BuildChain
+        # (in-to-out list reversed), each member is emitted under
+        # route-<chainId>-<memberId>, and the rule points at the
+        # returned head tag (outermost member). A deleted/missing
+        # member, an empty chain, or a chain-in-chain skips the row,
+        # never a hard fail. Two rows for the same target share one
+        # emission via the emitted map (profile id -> rule tag).
+        self.assertIn('if (ent->type == "chain") {', body)
+        self.assertNotIn('if (ent->type == "chain") continue;', body)
+        self.assertIn('auto prefix = "route-" + Int2String(profileId);', body)
+        self.assertIn(
+            "BuildChainInternal(1, members, status, {}, prefix);", body
+        )
+        self.assertIn('if (m == nullptr || m->type == "chain")', body)
+        self.assertIn("QMap<int, QString> emitted;", body)
+        self.assertIn("emitted[profileId] = tag;", body)
+        self.assertIn("tag = emitted[profileId];", body)
         # Started profile dedupes to the main outbound (tagProxy, i.e.
         # "proxy"); the same profile in two rows is emitted once.
         self.assertIn("if (profileId == status->ent->id)", body)
@@ -1552,8 +1567,14 @@ class RepositoryIntegrityTests(unittest.TestCase):
             "the route-<id> override must win over the g-<id> rename",
         )
         self.assertIn(
-            "tagOverride.isEmpty() && status->globalProfiles.contains(ent->id)",
+            "tagOverride.isEmpty() && tagPrefix.isEmpty() && status->globalProfiles.contains(ent->id)",
             chain_body,
+        )
+        # tagPrefix gives each member of a chain route target its own
+        # route-<chainId>-<id> tag and wins over the g-<id> rename,
+        # like tagOverride does for single profiles.
+        self.assertIn(
+            'tagOut = tagPrefix + "-" + Int2String(ent->id);', chain_body
         )
 
         # Call site: after the direct/bypass/block outbounds and before
@@ -1610,6 +1631,53 @@ class RepositoryIntegrityTests(unittest.TestCase):
                 "every dns rule must point at a dns server in the config",
             )
 
+    def test_host_route_chain_sample_config(self) -> None:
+        # A chain route target {"pattern": "example.com",
+        # "profile_id": 20} with members [11, 12] (in-to-out): the head
+        # is the outermost member (12), so the rule points at
+        # route-20-12 and that outbound detours to the inner member
+        # route-20-11. Same shape pins as the single-profile sample;
+        # `wasla_core check` validates it (see verification notes).
+        import json
+
+        sample = json.loads(
+            (ROOT / "test" / "host-route-chain-sample.json").read_text(
+                encoding="utf-8"
+            )
+        )
+        tags = {o["tag"] for o in sample["outbounds"]}
+        self.assertIn("route-20-12", tags)
+        self.assertIn("route-20-11", tags)
+        self.assertIn("proxy", tags)
+        head = next(
+            o for o in sample["outbounds"] if o["tag"] == "route-20-12"
+        )
+        self.assertEqual(head["type"], "socks")
+        self.assertEqual(head["detour"], "route-20-11")
+        inner = next(
+            o for o in sample["outbounds"] if o["tag"] == "route-20-11"
+        )
+        self.assertEqual(inner["type"], "socks")
+        self.assertNotIn("detour", inner)
+        rule = next(
+            r
+            for r in sample["route"]["rules"]
+            if r.get("outbound") == "route-20-12"
+        )
+        self.assertEqual(rule["domain_suffix"], ["example.com"])
+        for r in sample["route"]["rules"]:
+            self.assertIn(
+                r["outbound"],
+                tags,
+                "every route rule must point at an outbound in the config",
+            )
+        for r in sample["dns"]["rules"]:
+            self.assertIn(
+                r["server"],
+                {s["tag"] for s in sample["dns"]["servers"]},
+                "every dns rule must point at a dns server in the config",
+            )
+
     def test_host_profile_routes_gui(self) -> None:
         # Phase B: the Routing Settings dialog shows the Host -> Profile
         # table and round-trips it through the storage field.
@@ -1629,10 +1697,17 @@ class RepositoryIntegrityTests(unittest.TestCase):
         self.assertIn('setHorizontalHeaderLabels({tr("Pattern"), tr("Profile")})', dialog)
         self.assertIn('hostProfileAddBtn', dialog)
         self.assertIn('hostProfileRemoveBtn', dialog)
-        # Picker: current-group profiles only, chains excluded, display
-        # name via DisplayName(), id in the item data (Qt::UserRole).
+        # Picker: current-group profiles, chains included (labelled
+        # " (chain)"), display name via DisplayName(), id in the item
+        # data (Qt::UserRole). A chain whose members are all gone is
+        # not offered; the empty-state tooltip no longer says
+        # "non-chain".
         self.assertIn("dataStore->current_group", dialog)
-        self.assertIn('ent->type == "chain"', dialog)
+        self.assertNotIn('if (ent->type == "chain") continue;', dialog)
+        self.assertIn('label += tr(" (chain)");', dialog)
+        self.assertIn("hasMember", dialog)
+        self.assertIn('"No profiles in this group"', dialog)
+        self.assertNotIn("No non-chain profiles", dialog)
         self.assertIn("ent->bean->DisplayName()", dialog)
         self.assertIn("combo->currentData(Qt::UserRole)", dialog)
         # A stored row whose profile is gone stays visible as a

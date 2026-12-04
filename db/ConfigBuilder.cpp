@@ -8,6 +8,7 @@
 #include <QFileInfo>
 #include <QHostAddress>
 #include <QJsonDocument>
+#include <QMap>
 #include <QUrl>
 
 #include <functional>
@@ -178,7 +179,8 @@ namespace WaslaGui {
 
     QString BuildChainInternal(int chainId, const QList<std::shared_ptr<ProxyEntity>> &ents,
                                const std::shared_ptr<BuildConfigStatus> &status,
-                               const QString &tagOverride) {
+                               const QString &tagOverride,
+                               const QString &tagPrefix) {
         QString chainTag = "c-" + Int2String(chainId);
         QString chainTagOut;
         bool muxApplied = false;
@@ -213,8 +215,14 @@ namespace WaslaGui {
             // Route-target builds (host -> profile routing) force an exact
             // tag: the override wins over the g-<id> rename above, so a
             // single-profile call is emitted as route-<id>, not g-<id>.
+            // A prefix does the same per member: route-<chainId>-<id>
+            // for every member of a chain route target, so each member
+            // gets its own outbound and the returned chainTagOut is the
+            // chain head tag (index 0, the outermost member).
             if (!tagOverride.isEmpty()) {
                 tagOut = tagOverride;
+            } else if (!tagPrefix.isEmpty()) {
+                tagOut = tagPrefix + "-" + Int2String(ent->id);
             }
 
             // ignoreConnTag
@@ -227,7 +235,7 @@ namespace WaslaGui {
                 // profile even if it is already global under another tag
                 // (e.g. g-<id> as the main chain's first profile), so the
                 // globalProfiles skip below only applies to plain builds.
-                if (tagOverride.isEmpty() && status->globalProfiles.contains(ent->id)) {
+                if (tagOverride.isEmpty() && tagPrefix.isEmpty() && status->globalProfiles.contains(ent->id)) {
                     continue;
                 }
                 if (!status->globalProfiles.contains(ent->id)) status->globalProfiles += ent->id;
@@ -530,7 +538,10 @@ namespace WaslaGui {
     // chain path (so external cores, mapping inbounds and detours behave
     // like the main chain) and a per-row rule pointing at it is appended
     // to status->routingRules — before the user proxy/direct/block rules.
-    // Custom JSON rules still come first (prepended at final assembly).
+    // A chain target is emitted member by member as
+    // `route-<chainId>-<memberId>` outbounds, and its rule points at the
+    // chain head tag (the outermost member). Custom JSON rules still
+    // come first (prepended at final assembly).
     // Domain patterns resolve via the main proxy (dns-remote), not the
     // route target. Malformed JSON is treated as empty; bad rows are
     // skipped, never a hard fail. Must be called after the direct/bypass/
@@ -542,7 +553,7 @@ namespace WaslaGui {
                                 const std::function<QList<QJsonObject>(const QStringList &, bool)> &make_rule) {
         auto doc = QJsonDocument::fromJson(dataStore->routing->host_profile_routes.toUtf8());
         if (!doc.isArray()) return; // malformed JSON: treat as empty
-        QList<int> emitted; // profile ids already emitted as route-<id> outbounds
+        QMap<int, QString> emitted; // profile id -> rule tag already emitted
         for (const auto &rowValue: doc.array()) {
             if (!rowValue.isObject()) continue;
             auto row = rowValue.toObject();
@@ -554,24 +565,66 @@ namespace WaslaGui {
             QString tag;
             if (profileId == status->ent->id) {
                 // Started profile: dedupe to the main outbound, no extra outbound.
+                // (Also covers a started profile that IS a chain: the
+                // whole chain is already built as the main chain.)
                 tag = tagProxy;
             } else if (emitted.contains(profileId)) {
-                tag = "route-" + Int2String(profileId);
+                tag = emitted[profileId];
             } else {
                 auto ent = profileManager->GetProfile(profileId);
                 if (ent == nullptr) continue; // deleted profile: skip row
-                if (ent->type == "chain") continue; // v1: chains are not route targets
-                tag = "route-" + Int2String(profileId);
                 // BuildChainInternal overwrites result->outboundStat with
                 // the route target's traffic data; save/restore so the
                 // main profile's traffic stat stays correct. (A
                 // single-profile call never touches ignoreConnTag, and
                 // globalProfiles gaining the id is harmless.)
                 auto savedOutboundStat = status->result->outboundStat;
-                BuildChainInternal(1, {ent}, status, tag);
-                status->result->outboundStat = savedOutboundStat;
-                if (!status->result->error.isEmpty()) return;
-                emitted += profileId;
+                if (ent->type == "chain") {
+                    // Chain route target: resolve the members the same
+                    // way BuildChain does (the bean list is in-to-out,
+                    // so it is reversed here), then emit every member
+                    // under route-<chainId>-<memberId>. A deleted or
+                    // missing member, an empty chain, or a chain-in-
+                    // chain makes the row unusable: skip it, never a
+                    // hard fail. No front-proxy is applied, same as
+                    // single-profile targets. A chain that CONTAINS the
+                    // started profile is built normally: its members
+                    // get distinct route-<chainId>-<id> outbounds, so
+                    // nothing collides with the main chain's tags.
+                    auto *chainBean = ent->ChainBean();
+                    if (chainBean == nullptr) {
+                        status->result->outboundStat = savedOutboundStat;
+                        continue;
+                    }
+                    auto list = chainBean->list;
+                    if (list.isEmpty()) {
+                        status->result->outboundStat = savedOutboundStat;
+                        continue;
+                    }
+                    std::reverse(std::begin(list), std::end(list));
+                    QList<std::shared_ptr<ProxyEntity>> members;
+                    bool bad = false;
+                    for (auto id: list) {
+                        auto m = profileManager->GetProfile(id);
+                        if (m == nullptr || m->type == "chain") { bad = true; break; }
+                        members += m;
+                    }
+                    if (bad) {
+                        status->result->outboundStat = savedOutboundStat;
+                        continue;
+                    }
+                    auto prefix = "route-" + Int2String(profileId);
+                    tag = BuildChainInternal(1, members, status, {}, prefix);
+                    status->result->outboundStat = savedOutboundStat;
+                    if (!status->result->error.isEmpty()) return;
+                    if (tag.isEmpty()) continue; // nothing emitted: skip row
+                } else {
+                    tag = "route-" + Int2String(profileId);
+                    BuildChainInternal(1, {ent}, status, tag);
+                    status->result->outboundStat = savedOutboundStat;
+                    if (!status->result->error.isEmpty()) return;
+                }
+                emitted[profileId] = tag;
             }
 
             // geoip: prefix, IP, or CIDR -> IP rule; anything else (bare
