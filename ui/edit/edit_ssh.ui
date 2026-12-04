@@ -156,6 +156,82 @@
      </property>
     </widget>
    </item>
+   <item row="9" column="0">
+    <widget class="QLabel" name="transport_l">
+     <property name="text">
+      <string>Transport</string>
+     </property>
+    </widget>
+   </item>
+   <item row="9" column="1" colspan="2">
+    <widget class="QComboBox" name="transport">
+     <item>
+      <property name="text">
+       <string>Direct</string>
+      </property>
+     </item>
+     <item>
+      <property name="text">
+       <string>SSL (SNI)</string>
+      </property>
+     </item>
+    </widget>
+   </item>
+   <item row="10" column="0">
+    <widget class="QLabel" name="sni_l">
+     <property name="text">
+      <string>SNI</string>
+     </property>
+    </widget>
+   </item>
+   <item row="10" column="1" colspan="2">
+    <widget class="MyLineEdit" name="sni">
+     <property name="placeholderText">
+      <string>Defaults to server host</string>
+     </property>
+    </widget>
+   </item>
+   <item row="11" column="1" colspan="2">
+    <widget class="QCheckBox" name="insecure">
+     <property name="text">
+      <string>Allow insecure (self-signed front certificate)</string>
+     </property>
+    </widget>
+   </item>
+   <item row="12" column="0">
+    <widget class="QLabel" name="alpn_l">
+     <property name="text">
+      <string>ALPN</string>
+     </property>
+    </widget>
+   </item>
+   <item row="12" column="1" colspan="2">
+    <widget class="MyLineEdit" name="alpn">
+     <property name="placeholderText">
+      <string>e.g. h2, http/1.1</string>
+     </property>
+    </widget>
+   </item>
+   <item row="13" column="0">
+    <widget class="QLabel" name="utls_l">
+     <property name="text">
+      <string>uTLS fingerprint</string>
+     </property>
+    </widget>
+   </item>
+   <item row="13" column="1" colspan="2">
+    <widget class="QComboBox" name="utlsFingerprint"/>
+   </item>
+   <item row="14" column="0" colspan="3">
+    <widget class="QLabel" name="tls_note">
+     <property name="wordWrap">
+      <bool>true</bool>
+     </property>
+     <property name="text">
+      <string>SSL (SNI) wraps SSH inside TLS to a front server (a TLS terminator in front of sshd — plain sshd cannot do this). uTLS only disguises the outer TLS ClientHello: it hides the SNI/host, not the fact that SSH runs inside the tunnel.</string>
+     </property>
+    </widget>
+   </item>
   </layout>
  </widget>
  <customwidgets>

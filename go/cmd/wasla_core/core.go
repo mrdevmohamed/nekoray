@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"grpc_server"
+	"wasla_core/sshx"
 
 	box "github.com/sagernet/sing-box"
 	"github.com/sagernet/sing-box/adapter"
@@ -34,9 +35,18 @@ var instanceTraffic *trafficcontrol.Manager
 // box.New requires. Same pattern as experimental/libbox and cmd/sing-box.
 func coreContext() context.Context {
 	ctx := context.Background()
+	outboundRegistry := include.OutboundRegistry()
+	// WASLA-2b: include.OutboundRegistry() registers the stock ssh
+	// outbound; re-registering "ssh" replaces it (Registry.register
+	// overwrites by type name), so wasla_core's `ssh` type is the
+	// custom sshx outbound. It is stock-compatible when no transport
+	// is set, and adds the TLS transport chain otherwise. `wasla_core
+	// check` and the run CLI path share this coreContext(), so both
+	// see the custom type.
+	sshx.RegisterOutbound(outboundRegistry)
 	return box.Context(ctx,
 		include.InboundRegistry(),
-		include.OutboundRegistry(),
+		outboundRegistry,
 		include.EndpointRegistry(),
 		include.DNSTransportRegistry(),
 		include.ServiceRegistry(),

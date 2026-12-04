@@ -18,6 +18,16 @@ namespace WaslaGui_fmt {
         QString host_key = "";
         QString client_version = "";
 
+        // Phase 2b transport (TLS/SNI). transport_type "" == direct
+        // (stock behavior, no `transport` object emitted). "tls" wraps
+        // the SSH handshake in TLS to the front (serverAddress).
+        // Later phases add "http"/"payload"/"ws"/"wss"/"tls+payload".
+        QString transport_type = "";
+        QString transport_sni = "";
+        bool transport_insecure = false;
+        QString transport_alpn = "";
+        QString transport_utls_fingerprint = "";
+
         SSHBean() : AbstractBean(0) {
             // SSH default port, not the AbstractBean default (1080).
             serverPort = 22;
@@ -29,6 +39,11 @@ namespace WaslaGui_fmt {
             _add(new configItem("private_key_passphrase", &private_key_passphrase, itemType::string));
             _add(new configItem("host_key", &host_key, itemType::string));
             _add(new configItem("client_version", &client_version, itemType::string));
+            _add(new configItem("transport_type", &transport_type, itemType::string));
+            _add(new configItem("transport_sni", &transport_sni, itemType::string));
+            _add(new configItem("transport_insecure", &transport_insecure, itemType::boolean));
+            _add(new configItem("transport_alpn", &transport_alpn, itemType::string));
+            _add(new configItem("transport_utls_fingerprint", &transport_utls_fingerprint, itemType::string));
         };
 
         QString DisplayType() override { return "SSH"; };

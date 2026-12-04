@@ -181,7 +181,7 @@ namespace WaslaGui_fmt {
     }
 
     QString SSHBean::ToShareLink() {
-        // ssh://[user[:password]@]host[:port]#name
+        // ssh://[user[:password]@]host[:port][?transport=tls&sni=...]#name
         // Private keys are NEVER in links: a key-based profile exports
         // user+host only and the key is re-added in the editor.
         QUrl url;
@@ -190,6 +190,15 @@ namespace WaslaGui_fmt {
         if (!password.isEmpty()) url.setPassword(password);
         url.setHost(serverAddress);
         url.setPort(serverPort);
+        if (transport_type == "tls") {
+            QUrlQuery q;
+            q.addQueryItem("transport", "tls");
+            if (!transport_sni.trimmed().isEmpty()) q.addQueryItem("sni", transport_sni.trimmed());
+            if (transport_insecure) q.addQueryItem("insecure", "1");
+            if (!transport_alpn.trimmed().isEmpty()) q.addQueryItem("alpn", transport_alpn.trimmed());
+            if (!transport_utls_fingerprint.isEmpty()) q.addQueryItem("utls", transport_utls_fingerprint);
+            url.setQuery(q);
+        }
         if (!name.isEmpty()) url.setFragment(name);
         return url.toString(QUrl::FullyEncoded);
     }
