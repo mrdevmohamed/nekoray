@@ -180,6 +180,20 @@ namespace WaslaGui_fmt {
         return url.toString(QUrl::FullyEncoded);
     }
 
+    QString SSHBean::ToShareLink() {
+        // ssh://[user[:password]@]host[:port]#name
+        // Private keys are NEVER in links: a key-based profile exports
+        // user+host only and the key is re-added in the editor.
+        QUrl url;
+        url.setScheme("ssh");
+        url.setUserName(user);
+        if (!password.isEmpty()) url.setPassword(password);
+        url.setHost(serverAddress);
+        url.setPort(serverPort);
+        if (!name.isEmpty()) url.setFragment(name);
+        return url.toString(QUrl::FullyEncoded);
+    }
+
     QString QUICBean::ToShareLink() {
         QUrl url;
         if (proxy_type == proxy_TUIC) {

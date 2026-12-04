@@ -190,6 +190,8 @@ namespace WaslaGui {
             bean = new WaslaGui_fmt::QUICBean(WaslaGui_fmt::QUICBean::proxy_TUIC);
         } else if (type == "custom") {
             bean = new WaslaGui_fmt::CustomBean();
+        } else if (type == "ssh") {
+            bean = new WaslaGui_fmt::SSHBean();
         } else {
             bean = new WaslaGui_fmt::AbstractBean(-114514);
         }

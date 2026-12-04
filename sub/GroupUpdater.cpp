@@ -138,6 +138,13 @@ namespace WaslaGui_sub {
             if (!ok) return;
         }
 
+        // SSH (direct, Phase 1)
+        if (str.startsWith("ssh://")) {
+            ent = WaslaGui::ProfileManager::NewProxyEntity("ssh");
+            auto ok = ent->SSHBean()->TryParseLink(str);
+            if (!ok) return;
+        }
+
         if (ent == nullptr) return;
 
         // Fix
