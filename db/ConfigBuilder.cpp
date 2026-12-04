@@ -465,7 +465,7 @@ namespace WaslaGui {
 
     void BuildConfigSingBox(const std::shared_ptr<BuildConfigStatus> &status) {
         // Log
-        status->result->coreConfig["log"] = QJsonObject{{"level", dataStore->log_level}};
+        status->result->coreConfig["log"] = QJsonObject{{"level", dataStore->log_level}, {"timestamp", true}};
 
         // Inbounds
 

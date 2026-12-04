@@ -242,15 +242,41 @@ func setupLog() {
 func (w *fileLogWriter) Write(p []byte) (int, error) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
+	// Strip ANSI escape sequences (e.g. the color codes sing-box's platform
+	// formatter emits) so stdout and ./wasla.log stay readable as plain text.
+	clean := stripANSI(p)
 	if w.file != nil {
-		_, _ = w.file.Write(p)
+		_, _ = w.file.Write(clean)
 	}
-	return os.Stdout.Write(p)
+	if _, err := os.Stdout.Write(clean); err != nil {
+		return 0, err
+	}
+	return len(p), nil
+}
+
+// stripANSI removes CSI escape sequences (ESC [ params... final byte).
+func stripANSI(p []byte) []byte {
+	if len(p) == 0 {
+		return p
+	}
+	out := make([]byte, 0, len(p))
+	for i := 0; i < len(p); i++ {
+		if p[i] == 0x1b && i+1 < len(p) && p[i+1] == '[' {
+			i += 2
+			for i < len(p) && (p[i] < 0x40 || p[i] > 0x7e) {
+				i++
+			}
+			continue
+		}
+		out = append(out, p[i])
+	}
+	return out
 }
 
 // WriteMessage implements singlog.PlatformWriter for sing-box.
+// The platform message already carries its level, so no extra prefix.
 func (w *fileLogWriter) WriteMessage(level singlog.Level, message string) {
-	_, _ = w.Write([]byte("[" + singlog.FormatLevel(level) + "] " + message + "\n"))
+	_, _ = w.Write([]byte(message + "\n"))
 }
 
 var _ singlog.PlatformWriter = coreLogWriter
