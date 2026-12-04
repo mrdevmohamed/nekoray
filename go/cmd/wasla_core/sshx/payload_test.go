@@ -312,6 +312,175 @@ func TestPayloadLinkEndToEnd(t *testing.T) {
 	}
 }
 
+// seekSSHBanner: discard junk lines (including one far over
+// x/crypto's 255-byte version limit) up to the banner, and replay
+// the banner plus bytes buffered past it.
+func TestSeekSSHBanner(t *testing.T) {
+	server, client := net.Pipe()
+	go func() {
+		defer server.Close()
+		// Pre-banner junk: short header lines, then one 400-byte
+		// body line with no newline — the exact shape that made
+		// x/crypto overflow in the live vpnhck-ws failure.
+		_, _ = server.Write([]byte("HTTP/1.1 200 OK\r\nContent-Length: 400\r\n\r\n"))
+		_, _ = server.Write([]byte(strings.Repeat("B", 400) + "\r\n"))
+		_, _ = server.Write([]byte("HTTP/1.1 101 Switching Protocols\r\n\r\n"))
+		_, _ = server.Write([]byte("SSH-2.0-OpenSSH_9.6\r\nAFTER-BANNER"))
+		time.Sleep(200 * time.Millisecond)
+	}()
+	conn, err := seekSSHBanner(client)
+	if err != nil {
+		t.Fatalf("seekSSHBanner failed: %v", err)
+	}
+	defer conn.Close()
+	buf := make([]byte, 64)
+	conn.SetReadDeadline(time.Now().Add(2 * time.Second))
+	n, err := conn.Read(buf)
+	if err != nil || string(buf[:n]) != "SSH-2.0-OpenSSH_9.6\r\nAFTER-BANNER" {
+		t.Fatalf("banner read = %q, %v — want the banner plus the bytes buffered past it", buf[:n], err)
+	}
+	client.Close()
+}
+
+// No banner before EOF: a clear error, not a hang.
+func TestSeekSSHBannerEOFWithoutBanner(t *testing.T) {
+	server, client := net.Pipe()
+	go func() {
+		_, _ = server.Write([]byte("HTTP/1.1 200 OK\r\n\r\nsome body, no banner\r\n"))
+		server.Close()
+	}()
+	if _, err := seekSSHBanner(client); err == nil || !strings.Contains(err.Error(), "SSH banner") {
+		t.Fatalf("EOF-without-banner error = %v, want it to name the SSH banner", err)
+	}
+	client.Close()
+}
+
+// End to end through buildChain with Jana's double-GET payload
+// (first GET: bug host; second GET: WS upgrade), check_response
+// both ON (default) and OFF (her live setting): the dial must
+// succeed and the returned conn must start at the SSH banner —
+// the 400-byte body line of the first response must never reach
+// x/crypto's version reader.
+func TestPayloadLinkDoubleResponseSeeksBanner(t *testing.T) {
+	for _, checkOff := range []bool{false, true} {
+		ln, err := net.Listen("tcp", "127.0.0.1:0")
+		if err != nil {
+			t.Fatalf("listen: %v", err)
+		}
+		front := ln.Addr().(*net.TCPAddr)
+		go func() {
+			conn, err := ln.Accept()
+			if err != nil {
+				return
+			}
+			defer conn.Close()
+			defer ln.Close()
+			buf := make([]byte, 4096)
+			// Read the double payload (two \r\n\r\n terminators).
+			var acc strings.Builder
+			for strings.Count(acc.String(), "\r\n\r\n") < 2 {
+				n, err := conn.Read(buf)
+				if err != nil {
+					return
+				}
+				acc.Write(buf[:n])
+			}
+			// First response: 200 with an HTML-ish body whose
+			// single line is 400 bytes with no newline.
+			_, _ = conn.Write([]byte("HTTP/1.1 200 OK\r\nContent-Length: 400\r\n\r\n"))
+			_, _ = conn.Write([]byte(strings.Repeat("B", 400) + "\r\n"))
+			// Second response: 101 upgrade, then the SSH banner
+			// plus trailing bytes (to prove the replay buffer).
+			_, _ = conn.Write([]byte("HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\n\r\n"))
+			_, _ = conn.Write([]byte("SSH-2.0-OpenSSH_9.6\r\nAFTER-BANNER"))
+			time.Sleep(200 * time.Millisecond)
+		}()
+		transport := &TransportOptions{
+			Type:    "payload",
+			Payload: "GET / HTTP/1.1[crlf]Host: m.presidency.eg[crlf]Connection: @voltagoo[crlf][crlf]GET / HTTP/1.1[crlf]Host: [host][crlf]Upgrade: Websocket[crlf][crlf]",
+			SSHHost: "uk.sshws.net",
+			SSHPort: 80,
+		}
+		if checkOff {
+			off := false
+			transport.CheckResponse = &off
+		}
+		serverAddr := M.Socksaddr{Addr: netip.MustParseAddr("127.0.0.1"), Port: uint16(front.Port)}
+		dialer, err := buildChain(context.Background(), nil, testDialer{}, serverAddr, transport)
+		if err != nil {
+			t.Fatalf("checkOff=%v: buildChain(payload) failed: %v", checkOff, err)
+		}
+		conn, err := dialer.DialContext(context.Background(), N.NetworkTCP, serverAddr)
+		if err != nil {
+			t.Fatalf("checkOff=%v: double-payload dial failed: %v", checkOff, err)
+		}
+		conn.SetReadDeadline(time.Now().Add(2 * time.Second))
+		buf := make([]byte, 64)
+		n, err := conn.Read(buf)
+		conn.Close()
+		if err != nil || string(buf[:n]) != "SSH-2.0-OpenSSH_9.6\r\nAFTER-BANNER" {
+			t.Fatalf("checkOff=%v: banner read = %q, %v — want the banner plus trailing bytes", checkOff, buf[:n], err)
+		}
+	}
+}
+
+// A stream that never sends a banner must fail the dial cleanly
+// (byte cap), not hang until the deadline.
+func TestPayloadLinkNoBannerFails(t *testing.T) {
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatalf("listen: %v", err)
+	}
+	defer ln.Close()
+	front := ln.Addr().(*net.TCPAddr)
+	go func() {
+		conn, err := ln.Accept()
+		if err != nil {
+			return
+		}
+		defer conn.Close()
+		buf := make([]byte, 4096)
+		// Read the payload first.
+		var acc strings.Builder
+		for !strings.HasSuffix(acc.String(), "\r\n\r\n") {
+			n, err := conn.Read(buf)
+			if err != nil {
+				return
+			}
+			acc.Write(buf[:n])
+		}
+		// Then stream junk lines forever, never a banner.
+		chunk := []byte(strings.Repeat("A", 65535) + "\n")
+		for i := 0; i < 64; i++ {
+			if _, err := conn.Write(chunk); err != nil {
+				return
+			}
+		}
+		time.Sleep(time.Second)
+	}()
+	off := false
+	transport := &TransportOptions{
+		Type:          "payload",
+		Payload:       "GET / HTTP/1.1[crlf]Host: [host][crlf][crlf]",
+		SSHHost:       "sshd.example.com",
+		SSHPort:       22,
+		CheckResponse: &off,
+	}
+	serverAddr := M.Socksaddr{Addr: netip.MustParseAddr("127.0.0.1"), Port: uint16(front.Port)}
+	dialer, err := buildChain(context.Background(), nil, testDialer{}, serverAddr, transport)
+	if err != nil {
+		t.Fatalf("buildChain(payload) failed: %v", err)
+	}
+	start := time.Now()
+	_, err = dialer.DialContext(context.Background(), N.NetworkTCP, serverAddr)
+	if err == nil || !strings.Contains(err.Error(), "no SSH banner within") {
+		t.Fatalf("no-banner dial error = %v, want the banner-cap error", err)
+	}
+	if elapsed := time.Since(start); elapsed > 5*time.Second {
+		t.Fatalf("no-banner dial took %v — the byte cap should fail fast, well before the 10s deadline", elapsed)
+	}
+}
+
 // A 407 from the front must fail the dial with an error naming 407
 // (not a cryptic SSH handshake failure later).
 func TestPayloadLinkRejects407(t *testing.T) {
