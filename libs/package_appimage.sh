@@ -60,7 +60,11 @@ if [[ ! -s "${APPIMAGETOOL}" ]]; then
 fi
 
 chmod +x "${APPIMAGETOOL}"
-"./${APPIMAGETOOL}" "${APPDIR}"
+# Without an explicit destination, appimagetool names the file from the
+# desktop file's Name= entry (Wasla), producing Wasla-x86_64.AppImage,
+# while the release workflow expects wasla-x86_64.AppImage. Pass the
+# output name explicitly so the result is deterministic.
+"./${APPIMAGETOOL}" "${APPDIR}" "${OUTPUT}"
 
 if [[ ! -s "${OUTPUT}" ]]; then
     echo "error: appimagetool did not create ${OUTPUT}" >&2
