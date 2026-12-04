@@ -15,6 +15,26 @@ EditSSH::EditSSH(QWidget *parent) : QWidget(parent), ui(new Ui::EditSSH) {
     connect(ui->transport, QOverload<int>::of(&QComboBox::currentIndexChanged), this, [=](int) {
         updateTransportFields();
     });
+    connect(ui->payload_preset, QOverload<int>::of(&QComboBox::currentIndexChanged), this, [=](int idx) {
+        // Presets are verbatim from design §7 — do NOT "fix" them:
+        // header case differs between templates on purpose and the
+        // vpnhck HTTP template uses an absolute-form request line.
+        // Applying a preset fills the text area; the combo then goes
+        // back to "Apply a preset…" so an edited template is never
+        // mislabelled as a preset.
+        static const QStringList presets = {
+            "GET / HTTP/1.1[crlf]Host: [host][crlf]Connection: Upgrade[crlf]User-Agent: [ua][crlf]Upgrade: websocket[crlf][crlf]",
+            "GET wss://de1.vpnhck.site/ HTTP/1.1[crlf]Host: de1.vpnhck.site[crlf]Upgrade: Websocket[crlf]Connection: Keep-Alive[crlf][crlf]",
+            "GET / HTTP/1.1[crlf]Host: de1.vpnhck.site[crlf]Upgrade: websocket[crlf][crlf]",
+            "GET / HTTP/1.1[crlf]Host: uk.sshws.net[crlf]Upgrade: websocket[crlf][crlf]",
+            "CONNECT [host_port] HTTP/1.1[crlf]Host: [host_port][crlf][crlf]",
+            "GET http://[host_port]/ HTTP/1.1[crlf]Host: [host_port][crlf][crlf]",
+            "POST http://[host_port]/ HTTP/1.1[crlf]Host: [host_port][crlf]Content-Length: 0[crlf][crlf]",
+        };
+        if (idx < 1 || idx > presets.size()) return;
+        ui->payload->setPlainText(presets[idx - 1]);
+        ui->payload_preset->setCurrentIndex(0);
+    });
     connect(ui->key_file_browse, &QPushButton::clicked, this, [=] {
         auto fn = QFileDialog::getOpenFileName(get_edit_dialog(), tr("Select private key file"), QDir::homePath(),
                                                "", nullptr, QFileDialog::Option::ReadOnly);
@@ -46,11 +66,12 @@ void EditSSH::updateAuthFields() {
 }
 
 void EditSSH::updateTransportFields() {
-    // Combo index: 0 Direct, 1 SSL (SNI), 2 HTTP proxy. Later phases
-    // add more entries here; the TLS group is the 2b set, the proxy
-    // group is the 2a set.
+    // Combo index: 0 Direct, 1 SSL (SNI), 2 HTTP proxy, 3 Custom
+    // payload. The TLS group is the 2b set, the proxy group is the
+    // 2a set, the payload group is the 2c set.
     auto isTls = ui->transport->currentIndex() == 1;
     auto isHttp = ui->transport->currentIndex() == 2;
+    auto isPayload = ui->transport->currentIndex() == 3;
 
     ui->sni_l->setVisible(isTls);
     ui->sni->setVisible(isTls);
@@ -61,15 +82,53 @@ void EditSSH::updateTransportFields() {
     ui->utlsFingerprint->setVisible(isTls);
     ui->tls_note->setVisible(isTls);
 
-    ui->proxy_server_l->setVisible(isHttp);
-    ui->proxy_server->setVisible(isHttp);
-    ui->proxy_port_l->setVisible(isHttp);
-    ui->proxy_port->setVisible(isHttp);
+    // The 2a proxy server/port widgets double as the front-endpoint
+    // display in payload mode: the front proxy IS the profile
+    // Address/Port (the TCP dial target), so the widgets mirror the
+    // dialog's live address/port there and are disabled — editing
+    // the front happens in the profile Address/Port fields, the
+    // single source of truth. In HTTP-proxy mode they are the
+    // editable proxy fields, as before, restored from the bean so
+    // flipping the transport combo mid-edit never loses them.
+    ui->proxy_server_l->setVisible(isHttp || isPayload);
+    ui->proxy_server->setVisible(isHttp || isPayload);
+    ui->proxy_port_l->setVisible(isHttp || isPayload);
+    ui->proxy_port->setVisible(isHttp || isPayload);
+    ui->proxy_server->setEnabled(!isPayload);
+    ui->proxy_port->setEnabled(!isPayload);
+    if (ent) {
+        auto bean = ent->SSHBean();
+        if (isPayload) {
+            // The dialog sets its address field after onStart, so
+            // prefer its live value and fall back to the bean.
+            auto frontHost = get_edit_text_serverAddress ? get_edit_text_serverAddress() : QString();
+            if (frontHost.isEmpty()) frontHost = bean->serverAddress;
+            if (!frontHost.isEmpty()) ui->proxy_server->setText(frontHost);
+            auto frontPort = get_edit_text_serverPort ? get_edit_text_serverPort().toInt() : 0;
+            if (frontPort <= 0) frontPort = bean->serverPort;
+            if (frontPort > 0) ui->proxy_port->setValue(frontPort);
+        } else if (isHttp) {
+            ui->proxy_server->setText(bean->transport_proxy_server);
+            ui->proxy_port->setValue(bean->transport_proxy_port > 0 ? bean->transport_proxy_port : 80);
+        }
+    }
     ui->proxy_user_l->setVisible(isHttp);
     ui->proxy_user->setVisible(isHttp);
     ui->proxy_password_l->setVisible(isHttp);
     ui->proxy_password->setVisible(isHttp);
     ui->http_note->setVisible(isHttp);
+
+    ui->payload_preset_l->setVisible(isPayload);
+    ui->payload_preset->setVisible(isPayload);
+    ui->payload_l->setVisible(isPayload);
+    ui->payload->setVisible(isPayload);
+    ui->payload_legend->setVisible(isPayload);
+    ui->ssh_host_l->setVisible(isPayload);
+    ui->ssh_host->setVisible(isPayload);
+    ui->ssh_port_l->setVisible(isPayload);
+    ui->ssh_port->setVisible(isPayload);
+    ui->check_response->setVisible(isPayload);
+    ui->payload_note->setVisible(isPayload);
 }
 
 void EditSSH::onStart(std::shared_ptr<WaslaGui::ProxyEntity> _ent) {
@@ -104,7 +163,13 @@ void EditSSH::onStart(std::shared_ptr<WaslaGui::ProxyEntity> _ent) {
     ui->proxy_port->setValue(bean->transport_proxy_port > 0 ? bean->transport_proxy_port : 80);
     ui->proxy_user->setText(bean->transport_proxy_user);
     ui->proxy_password->setText(bean->transport_proxy_password);
-    ui->transport->setCurrentIndex(bean->transport_type == "tls" ? 1 : bean->transport_type == "http" ? 2 : 0);
+    ui->payload->setPlainText(bean->transport_payload);
+    ui->ssh_host->setText(bean->transport_ssh_host);
+    ui->ssh_port->setValue(bean->transport_ssh_port > 0 ? bean->transport_ssh_port : 22);
+    ui->check_response->setChecked(bean->transport_check_response);
+    ui->transport->setCurrentIndex(bean->transport_type == "tls" ? 1 : bean->transport_type == "http" ? 2
+                                  : bean->transport_type == "payload" ? 3
+                                                                      : 0);
     updateTransportFields();
 }
 
@@ -130,6 +195,10 @@ bool EditSSH::onEnd() {
         bean->transport_proxy_port = 80;
         bean->transport_proxy_user.clear();
         bean->transport_proxy_password.clear();
+        bean->transport_payload.clear();
+        bean->transport_ssh_host.clear();
+        bean->transport_ssh_port = 22;
+        bean->transport_check_response = true;
     } else if (ui->transport->currentIndex() == 2) {
         bean->transport_type = "http";
         bean->transport_proxy_server = ui->proxy_server->text().trimmed();
@@ -140,6 +209,28 @@ bool EditSSH::onEnd() {
         bean->transport_insecure = false;
         bean->transport_alpn.clear();
         bean->transport_utls_fingerprint.clear();
+        bean->transport_payload.clear();
+        bean->transport_ssh_host.clear();
+        bean->transport_ssh_port = 22;
+        bean->transport_check_response = true;
+    } else if (ui->transport->currentIndex() == 3) {
+        // Phase 2c: the front proxy is the profile Address/Port
+        // (serverAddress/serverPort, saved by the dialog) — the
+        // proxy_server/proxy_port widgets are only a read-only
+        // mirror of it in this mode, so they are NOT saved here.
+        bean->transport_type = "payload";
+        bean->transport_payload = ui->payload->toPlainText();
+        bean->transport_ssh_host = ui->ssh_host->text().trimmed();
+        bean->transport_ssh_port = ui->ssh_port->value();
+        bean->transport_check_response = ui->check_response->isChecked();
+        bean->transport_sni.clear();
+        bean->transport_insecure = false;
+        bean->transport_alpn.clear();
+        bean->transport_utls_fingerprint.clear();
+        bean->transport_proxy_server.clear();
+        bean->transport_proxy_port = 80;
+        bean->transport_proxy_user.clear();
+        bean->transport_proxy_password.clear();
     } else {
         bean->transport_type.clear();
         bean->transport_sni.clear();
@@ -150,6 +241,10 @@ bool EditSSH::onEnd() {
         bean->transport_proxy_port = 80;
         bean->transport_proxy_user.clear();
         bean->transport_proxy_password.clear();
+        bean->transport_payload.clear();
+        bean->transport_ssh_host.clear();
+        bean->transport_ssh_port = 22;
+        bean->transport_check_response = true;
     }
 
     // Only keep the fields that belong to the selected auth method, so a

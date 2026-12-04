@@ -6,10 +6,11 @@
 // (see chain.go): base dialer -> [TLS wrap] -> [WS upgrade] ->
 // [raw payload write] -> ssh.NewClientConn.
 //
-// Phase 2b builds the shell + registry swap + the TLS link only.
-// The WS and payload links are later phases that plug into the same
-// chain: a new link is one chainLink added in buildChain, no
-// restructuring of the SSH client logic.
+// Phase 2b builds the shell + registry swap + the TLS link;
+// Phase 2c adds the payload link (payload.go). The WS link is a
+// later phase (2d) that plugs into the same chain: a new link is
+// one chainLink added in buildChain, no restructuring of the SSH
+// client logic.
 //
 // When `transport` is absent (or type `direct`), the outbound behaves
 // exactly like stock sing-box ssh, so Phase 1 (Direct SSH) profiles

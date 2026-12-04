@@ -3,7 +3,8 @@
 // This file is a near-copy of stock sing-box 1.14.7
 // `protocol/ssh/outbound.go`. It is kept as close to upstream as
 // possible so a future upstream sync is a diff, not a rewrite.
-// Deviations from stock, each marked `// WASLA-2b:` below:
+// Deviations from stock, each marked `// WASLA-2b:` / `// WASLA-2c:`
+// below:
 //
 //  1. Package `ssh` -> `sshx`; RegisterOutbound registers Options
 //     (the stock options plus a `transport` object, see options.go)
@@ -15,6 +16,10 @@
 //  4. connect() dials through transportDialer instead of dialer.
 //     Everything else in connect() — ssh.Client reuse / multiplexing,
 //     host-key callback, auth methods, client version — is stock.
+//  5. WASLA-2c: new field sshHost — the SSH host-verification name
+//     passed to ssh.NewClientConn. In direct/tls modes it is the
+//     front host (stock behavior); in payload mode it is the real
+//     sshd host from transport.ssh_host.
 //
 // When transport is absent (or type direct), the chain is empty and
 // this outbound behaves exactly like stock sing-box ssh.
@@ -59,6 +64,9 @@ type Outbound struct {
 	dialer            N.Dialer
 	transportDialer   N.Dialer // WASLA-2b: chain result; == dialer when direct.
 	serverAddr        M.Socksaddr
+	sshHost           string // WASLA-2c: real sshd host for the SSH
+	// host-verification name (== front host in direct/tls modes,
+	// the transport ssh_host in payload mode).
 	user              string
 	hostKey           []ssh.PublicKey
 	hostKeyAlgorithms []string
@@ -110,6 +118,11 @@ func NewOutbound(ctx context.Context, router adapter.Router, logger log.ContextL
 	if err != nil {
 		return nil, err
 	}
+	// WASLA-2c: the SSH handshake's host-verification name is the
+	// real sshd host — in payload mode the front proxy and the sshd
+	// are different hosts, and the name must be the sshd's. In
+	// direct/tls modes this is the front host, i.e. unchanged.
+	outbound.sshHost = resolveSSHHost(options.Transport, outbound.serverAddr.Addr.String())
 	if options.Password != "" {
 		outbound.authMethod = append(outbound.authMethod, ssh.Password(options.Password))
 	}
@@ -214,7 +227,9 @@ func (s *Outbound) connect(ctx context.Context) (client *ssh.Client, err error) 
 	if len(s.kexAlgorithm) > 0 {
 		config.KeyExchanges = s.kexAlgorithm
 	}
-	clientConn, chans, reqs, err := ssh.NewClientConn(conn, s.serverAddr.Addr.String(), config)
+	// WASLA-2c: the SSH host-verification name is the real sshd
+	// host (outbound.sshHost), not necessarily the dialled front.
+	clientConn, chans, reqs, err := ssh.NewClientConn(conn, s.sshHost, config)
 	if err != nil {
 		conn.Close()
 		return nil, E.Cause(err, "connect to ssh server")

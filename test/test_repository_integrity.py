@@ -425,6 +425,9 @@ class RepositoryIntegrityTests(unittest.TestCase):
         # payload/WS UI yet); the TLS fields + the honesty note about
         # uTLS must be present; the bean persists the transport fields
         # and emits `transport` only when type != direct.
+        # NOTE (Phase 2c): "Custom payload" is now a transport entry
+        # too — the 2c test below owns that assertion; this test only
+        # pins the 2b TLS half.
         bean = (ROOT / "fmt" / "SSHBean.hpp").read_text(encoding="utf-8")
         for field in (
             "transport_type",
@@ -438,7 +441,6 @@ class RepositoryIntegrityTests(unittest.TestCase):
         ui = (ROOT / "ui" / "edit" / "edit_ssh.ui").read_text(encoding="utf-8")
         self.assertIn("SSL (SNI)", ui)
         self.assertNotIn("WebSocket", ui)
-        self.assertNotIn("Custom payload", ui)
         self.assertIn("not the fact that SSH runs inside", ui)
 
         edit = (ROOT / "ui" / "edit" / "edit_ssh.cpp").read_text(encoding="utf-8")
@@ -624,6 +626,252 @@ class RepositoryIntegrityTests(unittest.TestCase):
             export_body,
             "exported ssh:// link must never contain the proxy password",
         )
+
+    def test_ssh_2c_payload_template_engine(self) -> None:
+        # Phase 2c: the sshx template engine (payload.go) substitutes
+        # every documented placeholder against the REAL sshd address
+        # and validates the proxy response (200/101 accepted, anything
+        # else rejected with the status code named). The provider
+        # presets from design §7 must be present VERBATIM — header
+        # case differs between templates on purpose and the vpnhck
+        # HTTP template uses an absolute-form request line.
+        payload = (ROOT / "go" / "cmd" / "wasla_core" / "sshx" / "payload.go").read_text(
+            encoding="utf-8"
+        )
+        self.assertTrue((ROOT / "go" / "cmd" / "wasla_core" / "sshx" / "payload.go").is_file())
+        for placeholder in (
+            '"[host_port]"',
+            '"[ssh_host]"',
+            '"[ssh_port]"',
+            '"[host]"',
+            '"[port]"',
+            '"[ssh]"',
+            '"[protocol]"',
+            '"[ua]"',
+            '"[crlf]"',
+            '"[lf]"',
+            '"[raw]"',
+            '"[real_raw]"',
+            '"[netData]"',
+            '"[realData]"',
+            '"[method]"',
+            '"[random]"',
+        ):
+            self.assertIn(placeholder, payload, f"template engine must handle {placeholder}")
+        # The [raw] value is CONNECT host:port HTTP/1.0 + blank line.
+        self.assertIn('"CONNECT "+hostPort+" HTTP/1.0\\r\\n\\r\\n"', payload)
+        self.assertIn('"HTTP/1.1"', payload)
+        self.assertIn("defaultUserAgent", payload)
+        # Response validation: 200 and 101 accepted, 407/403 rejected
+        # with the status named; the read must stop at \r\n\r\n so it
+        # never over-reads the SSH banner that follows.
+        self.assertIn("validatePayloadResponse", payload)
+        self.assertIn("code == 200 || code == 101", payload)
+        self.assertIn("proxy rejected the request with HTTP status", payload)
+        self.assertIn('"\\r\\n\\r\\n"', payload)
+        # Chain wiring: payload is one chain link, appended in
+        # buildChain — the outbound/connect() path is untouched.
+        chain = (ROOT / "go" / "cmd" / "wasla_core" / "sshx" / "chain.go").read_text(
+            encoding="utf-8"
+        )
+        self.assertIn("TransportPayload:", chain)
+        self.assertIn("payloadLink(ctx, logger, serverAddr, transport)", chain)
+        self.assertIn("tls.NewDialer(base, tlsConfig)", chain)
+        # The presets, verbatim, in the engine's own doc comment.
+        for preset in (
+            "GET / HTTP/1.1[crlf]Host: [host][crlf]Connection: Upgrade[crlf]User-Agent: [ua][crlf]Upgrade: websocket[crlf][crlf]",
+            "GET wss://de1.vpnhck.site/ HTTP/1.1[crlf]Host: de1.vpnhck.site[crlf]Upgrade: Websocket[crlf]Connection: Keep-Alive[crlf][crlf]",
+            "GET / HTTP/1.1[crlf]Host: de1.vpnhck.site[crlf]Upgrade: websocket[crlf][crlf]",
+            "GET / HTTP/1.1[crlf]Host: uk.sshws.net[crlf]Upgrade: websocket[crlf][crlf]",
+        ):
+            self.assertIn(preset, payload, f"preset must be verbatim in payload.go: {preset[:40]}...")
+        # Transport options: ssh_host/ssh_port + check_response
+        # (nil/absent = check ON), and payload is now accepted.
+        options = (ROOT / "go" / "cmd" / "wasla_core" / "sshx" / "options.go").read_text(
+            encoding="utf-8"
+        )
+        for field in (
+            'json:"ssh_host,omitempty"',
+            'json:"ssh_port,omitempty"',
+            'json:"check_response,omitempty"',
+        ):
+            self.assertIn(field, options, f"transport must declare {field}")
+        self.assertIn("resolveSSHHost", options)
+        self.assertIn("resolveSSHPort", options)
+        self.assertIn("responseCheckEnabled", options)
+        self.assertIn("TransportDirect, TransportTLS, TransportPayload:", options)
+        # The SSH host-verification name is the real sshd host, not
+        # the dialled front.
+        outbound = (ROOT / "go" / "cmd" / "wasla_core" / "sshx" / "outbound.go").read_text(
+            encoding="utf-8"
+        )
+        self.assertIn("WASLA-2c", outbound)
+        self.assertIn("s.sshHost", outbound)
+
+    def test_ssh_2c_payload_bean_fields_and_emission(self) -> None:
+        # Phase 2c: the bean persists the payload fields (template,
+        # sshd host/port, response-check toggle defaulting ON) via
+        # _add(configItem(...)), and emits a `transport` object with
+        # payload + ssh_host/ssh_port — while the outbound's own
+        # server/server_port stay the FRONT proxy (the profile
+        # Address/Port). The sample config is exactly what the bean
+        # emits; `wasla_core check` validates it against the real
+        # sing-box parser (see verification notes).
+        import json
+
+        bean = (ROOT / "fmt" / "SSHBean.hpp").read_text(encoding="utf-8")
+        for field in (
+            "transport_payload",
+            "transport_ssh_host",
+            "transport_ssh_port",
+            "transport_check_response",
+        ):
+            self.assertIn(field, bean, f"SSHBean must persist {field}")
+        self.assertIn(
+            '"transport_payload", &transport_payload, itemType::string',
+            bean,
+        )
+        self.assertIn(
+            '"transport_ssh_port", &transport_ssh_port, itemType::integer',
+            bean,
+        )
+        self.assertIn("int transport_ssh_port = 22;", bean)
+        self.assertIn("bool transport_check_response = true;", bean)
+
+        sample = json.loads(
+            (ROOT / "test" / "ssh-payload-outbound-sample.json").read_text(
+                encoding="utf-8"
+            )
+        )
+        ssh = next(o for o in sample["outbounds"] if o["type"] == "ssh")
+        # server/server_port = the FRONT proxy (the CONNECT proxy in
+        # the live test); the sshd is inside transport.
+        self.assertEqual(ssh["server"], "127.0.0.1")
+        self.assertEqual(ssh["server_port"], 18081)
+        transport = ssh["transport"]
+        self.assertEqual(transport["type"], "payload")
+        self.assertEqual(
+            transport["payload"],
+            "CONNECT [host_port] HTTP/1.1[crlf]Host: [host_port][crlf][crlf]",
+        )
+        self.assertEqual(transport["ssh_host"], "127.0.0.1")
+        self.assertEqual(transport["ssh_port"], 2222)
+        self.assertTrue(transport["check_response"])
+
+        box = (ROOT / "fmt" / "Bean2CoreObj_box.cpp").read_text(encoding="utf-8")
+        emit = re.search(
+            r"(?ms)SSHBean::BuildCoreObjSingBox\(\)(.*?)\n    \}\n\}",
+            box,
+        )
+        self.assertIsNotNone(emit, "SSHBean::BuildCoreObjSingBox must exist")
+        body = emit.group(1)
+        self.assertIn('transport_type == "payload"', body)
+        self.assertIn('{"type", "payload"}', body)
+        self.assertIn('"payload", transport_payload', body)
+        self.assertIn('"ssh_host"', body)
+        self.assertIn('"ssh_port"', body)
+        self.assertIn('"check_response"', body)
+        self.assertIn("Custom payload is empty", body)
+
+    def test_ssh_2c_config_builder_dns(self) -> None:
+        # Phase 2c: ConfigBuilder resolves BOTH domain names directly
+        # — the front proxy (serverAddress, as before) and the real
+        # sshd host (transport_ssh_host), which the payload names.
+        builder = (ROOT / "db" / "ConfigBuilder.cpp").read_text(
+            encoding="utf-8"
+        )
+        self.assertIn('transport_type == "payload"', builder)
+        self.assertIn("transport_ssh_host", builder)
+        self.assertIn(
+            'status->domainListDNSDirect += "full:" + sshHost', builder
+        )
+
+    def test_ssh_2c_gui_payload(self) -> None:
+        # Phase 2c: the editor offers Custom payload as transport
+        # index 3 (0 Direct, 1 SSL (SNI), 2 HTTP proxy) with a payload
+        # text area + preset menu + placeholder legend + sshd host/port
+        # fields + response-check toggle, and clears the payload
+        # fields when the user switches away — same convention as the
+        # TLS/HTTP fields. The 2a proxy server/port widgets double as
+        # the front-endpoint display in payload mode (the front IS the
+        # profile Address/Port), so they are shown disabled there.
+        ui = (ROOT / "ui" / "edit" / "edit_ssh.ui").read_text(encoding="utf-8")
+        self.assertIn("Custom payload", ui)
+        for widget in (
+            "payload_preset",
+            "payload",
+            "payload_legend",
+            "ssh_host",
+            "ssh_port",
+            "check_response",
+            "payload_note",
+        ):
+            self.assertIn(f'name="{widget}"', ui, f"edit_ssh.ui must have {widget}")
+        self.assertIn("WS upgrade (Jana's provider)", ui)
+        self.assertIn("vpnhck HTTP (port 80)", ui)
+        self.assertIn("fastssh WS (ports 80/2086)", ui)
+        self.assertIn("CONNECT", ui)
+
+        edit = (ROOT / "ui" / "edit" / "edit_ssh.cpp").read_text(encoding="utf-8")
+        self.assertIn('bean->transport_type = "payload"', edit)
+        self.assertIn("currentIndex() == 3", edit)
+        self.assertIn("transport_payload", edit)
+        self.assertIn("transport_ssh_host", edit)
+        self.assertIn("transport_ssh_port", edit)
+        self.assertIn("transport_check_response", edit)
+        # The presets in the editor, verbatim (same strings as the
+        # engine test pins in payload.go).
+        for preset in (
+            "GET / HTTP/1.1[crlf]Host: [host][crlf]Connection: Upgrade[crlf]User-Agent: [ua][crlf]Upgrade: websocket[crlf][crlf]",
+            "GET wss://de1.vpnhck.site/ HTTP/1.1[crlf]Host: de1.vpnhck.site[crlf]Upgrade: Websocket[crlf]Connection: Keep-Alive[crlf][crlf]",
+            "GET / HTTP/1.1[crlf]Host: de1.vpnhck.site[crlf]Upgrade: websocket[crlf][crlf]",
+            "GET / HTTP/1.1[crlf]Host: uk.sshws.net[crlf]Upgrade: websocket[crlf][crlf]",
+        ):
+            self.assertIn(preset, edit, f"editor preset must be verbatim: {preset[:40]}...")
+
+    def test_ssh_2c_link_round_trip(self) -> None:
+        # ssh://...?transport=payload&payload=<URL-encoded template>
+        # &proxy=host:port&ssh_host=&ssh_port=[&check_response=0]
+        # round-trips; payload also accepts a `b64:` form; the proxy
+        # password and private keys are NEVER in links.
+        link2bean = (ROOT / "fmt" / "Link2Bean.cpp").read_text(encoding="utf-8")
+        parse = re.search(
+            r"(?ms)SSHBean::TryParseLink\(.*?\n    \}",
+            link2bean,
+        )
+        self.assertIsNotNone(parse, "SSHBean::TryParseLink must exist")
+        body = parse.group(0)
+        self.assertIn('"payload"', body)
+        self.assertIn('"proxy"', body)
+        self.assertIn('"ssh_host"', body)
+        self.assertIn('"ssh_port"', body)
+        self.assertIn('"check_response"', body)
+        self.assertIn('"b64:"', body)
+        self.assertIn("transport_payload", body)
+        self.assertIn("transport_ssh_host", body)
+        self.assertIn("transport_ssh_port", body)
+        self.assertIn("transport_check_response", body)
+        self.assertNotIn("transport_proxy_password", body)
+
+        bean2link = (ROOT / "fmt" / "Bean2Link.cpp").read_text(encoding="utf-8")
+        export = re.search(
+            r"(?ms)SSHBean::ToShareLink\(\)(.*?)\n    \}",
+            bean2link,
+        )
+        self.assertIsNotNone(export, "SSHBean::ToShareLink must exist")
+        export_body = export.group(1)
+        self.assertIn('addQueryItem("transport", "payload")', export_body)
+        self.assertIn('addQueryItem("payload",', export_body)
+        self.assertIn('addQueryItem("proxy",', export_body)
+        self.assertIn('addQueryItem("ssh_host",', export_body)
+        self.assertIn('addQueryItem("ssh_port",', export_body)
+        self.assertIn('addQueryItem("check_response",', export_body)
+        for leaked in ("private_key", "private_key_path", "passphrase", "transport_proxy_password"):
+            self.assertNotIn(
+                leaked,
+                export_body,
+                f"exported ssh:// link must never contain {leaked}",
+            )
 
     def test_query_stats_returns_reset_delta(self) -> None:
         # Regression test (fix/traffic-stats-reset): the GUI's

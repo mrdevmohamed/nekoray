@@ -210,6 +210,21 @@ namespace WaslaGui_fmt {
             }
             if (!transport_proxy_user.isEmpty()) q.addQueryItem("proxy_user", transport_proxy_user);
             url.setQuery(q);
+        } else if (transport_type == "payload") {
+            // Phase 2c: transport=payload&payload=<URL-encoded
+            // template>&proxy=host:port&ssh_host=&ssh_port=
+            // [&check_response=0]. The proxy password is NEVER in
+            // links (same rule as private keys) — if the front needs
+            // auth, the template itself carries a
+            // Proxy-Authorization header.
+            QUrlQuery q;
+            q.addQueryItem("transport", "payload");
+            if (!transport_payload.isEmpty()) q.addQueryItem("payload", transport_payload);
+            q.addQueryItem("proxy", serverAddress + ":" + QString::number(serverPort));
+            if (!transport_ssh_host.trimmed().isEmpty()) q.addQueryItem("ssh_host", transport_ssh_host.trimmed());
+            if (transport_ssh_port > 0) q.addQueryItem("ssh_port", QString::number(transport_ssh_port));
+            if (!transport_check_response) q.addQueryItem("check_response", "0");
+            url.setQuery(q);
         }
         if (!name.isEmpty()) url.setFragment(name);
         return url.toString(QUrl::FullyEncoded);

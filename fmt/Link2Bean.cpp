@@ -296,6 +296,39 @@ namespace WaslaGui_fmt {
                 transport_proxy_port = 80;
             }
             transport_proxy_user = GetQueryValue(query, "proxy_user", "");
+        } else if (transport == "payload") {
+            // Phase 2c: transport=payload&payload=<URL-encoded
+            // template>&proxy=host:port&ssh_host=&ssh_port=
+            // [&check_response=0]. The payload may also be base64
+            // with a `b64:` prefix. The proxy password is NEVER in
+            // links (same rule as private keys) — if the front needs
+            // auth, the template itself carries a
+            // Proxy-Authorization header.
+            transport_type = "payload";
+            auto payloadParam = GetQueryValue(query, "payload", "");
+            if (payloadParam.startsWith("b64:")) {
+                transport_payload = QString::fromUtf8(QByteArray::fromBase64(payloadParam.mid(4).toUtf8()));
+            } else {
+                transport_payload = payloadParam;
+            }
+            // proxy=host:port names the front endpoint (same value
+            // as the authority — kept for symmetry with
+            // transport=http); it wins over the authority when both
+            // are present.
+            auto proxy = GetQueryValue(query, "proxy", "");
+            auto sep = proxy.lastIndexOf(':');
+            if (sep > 0) {
+                serverAddress = proxy.left(sep);
+                auto port = proxy.mid(sep + 1).toInt();
+                if (port > 0) serverPort = port;
+            } else if (!proxy.isEmpty()) {
+                serverAddress = proxy;
+            }
+            transport_ssh_host = GetQueryValue(query, "ssh_host", "");
+            auto sshPort = GetQueryValue(query, "ssh_port", "").toInt();
+            transport_ssh_port = sshPort > 0 ? sshPort : 22;
+            auto check = GetQueryValue(query, "check_response", "");
+            transport_check_response = check.isEmpty() || QStringList{"1", "true"}.contains(check);
         }
 
         auth_method = auth_Password;
