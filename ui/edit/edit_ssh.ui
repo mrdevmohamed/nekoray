@@ -13,511 +13,832 @@
   <property name="windowTitle">
    <string notr="true"/>
   </property>
-  <layout class="QGridLayout" name="gridLayout">
-   <item row="0" column="0">
-    <widget class="QLabel" name="user_l">
+  <layout class="QVBoxLayout" name="mainLayout">
+   <property name="spacing">
+    <number>4</number>
+   </property>
+   <item>
+    <widget class="QToolButton" name="ssh_section_toggle">
+     <property name="font">
+      <font>
+       <bold>true</bold>
+      </font>
+     </property>
      <property name="text">
-      <string>User</string>
+      <string>SSH</string>
      </property>
-    </widget>
-   </item>
-   <item row="0" column="1" colspan="2">
-    <widget class="MyLineEdit" name="user"/>
-   </item>
-   <item row="1" column="0">
-    <widget class="QLabel" name="auth_method_l">
-     <property name="text">
-      <string>Auth method</string>
-     </property>
-    </widget>
-   </item>
-   <item row="1" column="1" colspan="2">
-    <widget class="QComboBox" name="auth_method">
-     <item>
-      <property name="text">
-       <string>Password</string>
-      </property>
-     </item>
-     <item>
-      <property name="text">
-       <string>Private key file</string>
-      </property>
-     </item>
-     <item>
-      <property name="text">
-       <string>Private key (paste)</string>
-      </property>
-     </item>
-     <item>
-      <property name="text">
-       <string>Private key + passphrase</string>
-      </property>
-     </item>
-    </widget>
-   </item>
-   <item row="2" column="0">
-    <widget class="QLabel" name="password_l">
-     <property name="text">
-      <string>Password</string>
-     </property>
-    </widget>
-   </item>
-   <item row="2" column="1" colspan="2">
-    <widget class="MyLineEdit" name="password">
-     <property name="echoMode">
-      <enum>QLineEdit::Password</enum>
-     </property>
-    </widget>
-   </item>
-   <item row="3" column="0">
-    <widget class="QLabel" name="key_file_l">
-     <property name="text">
-      <string>Private key file</string>
-     </property>
-    </widget>
-   </item>
-   <item row="3" column="1">
-    <widget class="MyLineEdit" name="private_key_path">
-     <property name="placeholderText">
-      <string>Path to the private key file</string>
-     </property>
-    </widget>
-   </item>
-   <item row="3" column="2">
-    <widget class="QPushButton" name="key_file_browse">
-     <property name="text">
-      <string>Browse...</string>
-     </property>
-    </widget>
-   </item>
-   <item row="4" column="0">
-    <widget class="QLabel" name="key_paste_l">
-     <property name="text">
-      <string>Private key</string>
-     </property>
-    </widget>
-   </item>
-   <item row="4" column="1" colspan="2">
-    <widget class="QPlainTextEdit" name="private_key">
-     <property name="placeholderText">
-      <string>-----BEGIN OPENSSH PRIVATE KEY----- ...</string>
-     </property>
-    </widget>
-   </item>
-   <item row="5" column="0">
-    <widget class="QLabel" name="passphrase_l">
-     <property name="text">
-      <string>Passphrase</string>
-     </property>
-    </widget>
-   </item>
-   <item row="5" column="1" colspan="2">
-    <widget class="MyLineEdit" name="private_key_passphrase">
-     <property name="echoMode">
-      <enum>QLineEdit::Password</enum>
-     </property>
-    </widget>
-   </item>
-   <item row="6" column="0">
-    <widget class="QLabel" name="host_key_l">
-     <property name="text">
-      <string>Host key pin</string>
-     </property>
-    </widget>
-   </item>
-   <item row="6" column="1" colspan="2">
-    <widget class="MyLineEdit" name="host_key">
-     <property name="placeholderText">
-      <string>Optional: ssh-ed25519 AAAA... (leave empty to accept any key)</string>
-     </property>
-    </widget>
-   </item>
-   <item row="7" column="0" colspan="3">
-    <widget class="QLabel" name="host_key_note">
-     <property name="wordWrap">
+     <property name="checkable">
       <bool>true</bool>
-     </property>
-     <property name="text">
-      <string>Empty host key pin means any server key is accepted on first use (stock sing-box behavior). Paste the server's public key above to pin it.</string>
-     </property>
-    </widget>
-   </item>
-   <item row="8" column="0">
-    <widget class="QLabel" name="client_version_l">
-     <property name="text">
-      <string>Client version</string>
-     </property>
-    </widget>
-   </item>
-   <item row="8" column="1" colspan="2">
-    <widget class="MyLineEdit" name="client_version">
-     <property name="placeholderText">
-      <string>Optional, e.g. SSH-2.0-OpenSSH_9.6</string>
-     </property>
-    </widget>
-   </item>
-   <item row="9" column="0">
-    <widget class="QLabel" name="transport_l">
-     <property name="text">
-      <string>Transport</string>
-     </property>
-    </widget>
-   </item>
-   <item row="9" column="1" colspan="2">
-    <widget class="QComboBox" name="transport">
-     <item>
-      <property name="text">
-       <string>Direct</string>
-      </property>
-     </item>
-     <item>
-      <property name="text">
-       <string>SSL (SNI)</string>
-      </property>
-     </item>
-     <item>
-      <property name="text">
-       <string>HTTP proxy</string>
-      </property>
-     </item>
-     <item>
-      <property name="text">
-       <string>Custom payload</string>
-      </property>
-     </item>
-     <item>
-      <property name="text">
-       <string>WebSocket</string>
-      </property>
-     </item>
-     <item>
-      <property name="text">
-       <string>WebSocket (TLS)</string>
-      </property>
-     </item>
-     <item>
-      <property name="text">
-       <string>Payload + SSL</string>
-      </property>
-     </item>
-    </widget>
-   </item>
-   <item row="10" column="0">
-    <widget class="QLabel" name="sni_l">
-     <property name="text">
-      <string>SNI</string>
-     </property>
-    </widget>
-   </item>
-   <item row="10" column="1" colspan="2">
-    <widget class="MyLineEdit" name="sni">
-     <property name="placeholderText">
-      <string>Defaults to server host</string>
-     </property>
-    </widget>
-   </item>
-   <item row="11" column="1" colspan="2">
-    <widget class="QCheckBox" name="insecure">
-     <property name="text">
-      <string>Allow insecure (self-signed front certificate)</string>
-     </property>
-    </widget>
-   </item>
-   <item row="12" column="0">
-    <widget class="QLabel" name="alpn_l">
-     <property name="text">
-      <string>ALPN</string>
-     </property>
-    </widget>
-   </item>
-   <item row="12" column="1" colspan="2">
-    <widget class="MyLineEdit" name="alpn">
-     <property name="placeholderText">
-      <string>e.g. h2, http/1.1</string>
-     </property>
-    </widget>
-   </item>
-   <item row="13" column="0">
-    <widget class="QLabel" name="utls_l">
-     <property name="text">
-      <string>uTLS fingerprint</string>
-     </property>
-    </widget>
-   </item>
-   <item row="13" column="1" colspan="2">
-    <widget class="QComboBox" name="utlsFingerprint"/>
-   </item>
-   <item row="14" column="0" colspan="3">
-    <widget class="QLabel" name="tls_note">
-     <property name="wordWrap">
-      <bool>true</bool>
-     </property>
-     <property name="text">
-      <string>SSL (SNI) wraps SSH inside TLS to a front server (a TLS terminator in front of sshd — plain sshd cannot do this). uTLS only disguises the outer TLS ClientHello: it hides the SNI/host, not the fact that SSH runs inside the tunnel.</string>
-     </property>
-    </widget>
-   </item>
-   <item row="15" column="0">
-    <widget class="QLabel" name="proxy_server_l">
-     <property name="text">
-      <string>Proxy server</string>
-     </property>
-    </widget>
-   </item>
-   <item row="15" column="1" colspan="2">
-    <widget class="MyLineEdit" name="proxy_server">
-     <property name="placeholderText">
-      <string>e.g. proxy.example.com</string>
-     </property>
-    </widget>
-   </item>
-   <item row="16" column="0">
-    <widget class="QLabel" name="proxy_port_l">
-     <property name="text">
-      <string>Proxy port</string>
-     </property>
-    </widget>
-   </item>
-   <item row="16" column="1" colspan="2">
-    <widget class="QSpinBox" name="proxy_port">
-     <property name="minimum">
-      <number>1</number>
-     </property>
-     <property name="maximum">
-      <number>65535</number>
-     </property>
-     <property name="value">
-      <number>80</number>
-     </property>
-    </widget>
-   </item>
-   <item row="17" column="0">
-    <widget class="QLabel" name="proxy_user_l">
-     <property name="text">
-      <string>Proxy user</string>
-     </property>
-    </widget>
-   </item>
-   <item row="17" column="1" colspan="2">
-    <widget class="MyLineEdit" name="proxy_user">
-     <property name="placeholderText">
-      <string>Optional, for proxies that require auth</string>
-     </property>
-    </widget>
-   </item>
-   <item row="18" column="0">
-    <widget class="QLabel" name="proxy_password_l">
-     <property name="text">
-      <string>Proxy password</string>
-     </property>
-    </widget>
-   </item>
-   <item row="18" column="1" colspan="2">
-    <widget class="MyLineEdit" name="proxy_password">
-     <property name="echoMode">
-      <enum>QLineEdit::Password</enum>
-     </property>
-    </widget>
-   </item>
-   <item row="19" column="0" colspan="3">
-    <widget class="QLabel" name="http_note">
-     <property name="wordWrap">
-      <bool>true</bool>
-     </property>
-     <property name="text">
-      <string>HTTP proxy dials the SSH server through the proxy's CONNECT (stock sing-box http outbound + detour — no extra server setup beyond any CONNECT proxy). The proxy password is never put in share links.</string>
-     </property>
-    </widget>
-   </item>
-   <item row="20" column="0">
-    <widget class="QLabel" name="payload_preset_l">
-     <property name="text">
-      <string>Preset</string>
-     </property>
-    </widget>
-   </item>
-   <item row="20" column="1" colspan="2">
-    <widget class="QComboBox" name="payload_preset">
-     <item>
-      <property name="text">
-       <string>Apply a preset…</string>
-      </property>
-     </item>
-     <item>
-      <property name="text">
-       <string>WS upgrade (Jana's provider)</string>
-      </property>
-     </item>
-     <item>
-      <property name="text">
-       <string>vpnhck HTTP (port 80)</string>
-      </property>
-     </item>
-     <item>
-      <property name="text">
-       <string>vpnhck TLS (WSS ports)</string>
-      </property>
-     </item>
-     <item>
-      <property name="text">
-       <string>fastssh WS (ports 80/2086)</string>
-      </property>
-     </item>
-     <item>
-      <property name="text">
-       <string>CONNECT</string>
-      </property>
-     </item>
-     <item>
-      <property name="text">
-       <string>GET</string>
-      </property>
-     </item>
-     <item>
-      <property name="text">
-       <string>POST</string>
-      </property>
-     </item>
-    </widget>
-   </item>
-   <item row="21" column="0">
-    <widget class="QLabel" name="payload_l">
-     <property name="text">
-      <string>Payload</string>
-     </property>
-    </widget>
-   </item>
-   <item row="21" column="1" colspan="2">
-    <widget class="QPlainTextEdit" name="payload">
-     <property name="placeholderText">
-      <string>e.g. CONNECT [host_port] HTTP/1.1[crlf]Host: [host_port][crlf][crlf]</string>
-     </property>
-    </widget>
-   </item>
-   <item row="22" column="0" colspan="3">
-    <widget class="QLabel" name="payload_legend">
-     <property name="wordWrap">
-      <bool>true</bool>
-     </property>
-     <property name="text">
-      <string>Placeholders — [host] [port] [host_port] = SSH server · [ssh_host] [ssh_port] [ssh] = same · [protocol] = HTTP/1.1 · [ua] = User-Agent · [crlf] / [lf] = line breaks · [raw] = CONNECT host:port HTTP/1.0 + blank line · [netData] = CONNECT host:port HTTP/1.0 · [method] = CONNECT · [random] = fresh nonce per connection. Presets are used verbatim — do not add headers to them.</string>
-     </property>
-    </widget>
-   </item>
-   <item row="23" column="0">
-    <widget class="QLabel" name="ssh_host_l">
-     <property name="text">
-      <string>SSH server</string>
-     </property>
-    </widget>
-   </item>
-   <item row="23" column="1" colspan="2">
-    <widget class="MyLineEdit" name="ssh_host">
-     <property name="placeholderText">
-      <string>Defaults to the front proxy host</string>
-     </property>
-    </widget>
-   </item>
-   <item row="24" column="0">
-    <widget class="QLabel" name="ssh_port_l">
-     <property name="text">
-      <string>SSH port</string>
-     </property>
-    </widget>
-   </item>
-   <item row="24" column="1" colspan="2">
-    <widget class="QSpinBox" name="ssh_port">
-     <property name="minimum">
-      <number>1</number>
-     </property>
-     <property name="maximum">
-      <number>65535</number>
-     </property>
-     <property name="value">
-      <number>22</number>
-     </property>
-    </widget>
-   </item>
-   <item row="25" column="1" colspan="2">
-    <widget class="QCheckBox" name="check_response">
-     <property name="text">
-      <string>Check proxy response (accept HTTP 200 / 101)</string>
      </property>
      <property name="checked">
       <bool>true</bool>
      </property>
-    </widget>
-   </item>
-   <item row="26" column="0" colspan="3">
-    <widget class="QLabel" name="payload_note">
-     <property name="wordWrap">
+     <property name="toolButtonStyle">
+      <enum>Qt::ToolButtonTextBesideIcon</enum>
+     </property>
+     <property name="arrowType">
+      <enum>Qt::DownArrow</enum>
+     </property>
+     <property name="autoRaise">
       <bool>true</bool>
      </property>
+    </widget>
+   </item>
+   <item>
+    <widget class="QWidget" name="ssh_section" native="true">
+     <layout class="QGridLayout" name="ssh_grid">
+      <property name="horizontalSpacing">
+       <number>8</number>
+      </property>
+      <property name="verticalSpacing">
+       <number>4</number>
+      </property>
+      <item row="0" column="0">
+       <widget class="QLabel" name="user_l">
+        <property name="text">
+         <string>User</string>
+        </property>
+       </widget>
+      </item>
+      <item row="0" column="1">
+       <widget class="QLabel" name="auth_method_l">
+        <property name="text">
+         <string>Auth method</string>
+        </property>
+       </widget>
+      </item>
+      <item row="1" column="0">
+       <widget class="MyLineEdit" name="user"/>
+      </item>
+      <item row="1" column="1">
+       <widget class="QComboBox" name="auth_method">
+        <item>
+         <property name="text">
+          <string>Password</string>
+         </property>
+        </item>
+        <item>
+         <property name="text">
+          <string>Private key file</string>
+         </property>
+        </item>
+        <item>
+         <property name="text">
+          <string>Private key (paste)</string>
+         </property>
+        </item>
+        <item>
+         <property name="text">
+          <string>Private key + passphrase</string>
+         </property>
+        </item>
+       </widget>
+      </item>
+      <item row="2" column="0" colspan="2">
+       <widget class="QLabel" name="password_l">
+        <property name="text">
+         <string>Password</string>
+        </property>
+       </widget>
+      </item>
+      <item row="3" column="0" colspan="2">
+       <widget class="MyLineEdit" name="password">
+        <property name="echoMode">
+         <enum>QLineEdit::Password</enum>
+        </property>
+       </widget>
+      </item>
+      <item row="4" column="0" colspan="2">
+       <widget class="QLabel" name="key_file_l">
+        <property name="text">
+         <string>Private key file</string>
+        </property>
+       </widget>
+      </item>
+      <item row="5" column="0" colspan="2">
+       <layout class="QHBoxLayout" name="key_file_row">
+        <property name="spacing">
+         <number>6</number>
+        </property>
+        <item>
+         <widget class="MyLineEdit" name="private_key_path">
+          <property name="placeholderText">
+           <string>Path to the private key file</string>
+          </property>
+         </widget>
+        </item>
+        <item>
+         <widget class="QPushButton" name="key_file_browse">
+          <property name="text">
+           <string>Browse...</string>
+          </property>
+         </widget>
+        </item>
+       </layout>
+      </item>
+      <item row="6" column="0" colspan="2">
+       <widget class="QLabel" name="key_paste_l">
+        <property name="text">
+         <string>Private key</string>
+        </property>
+       </widget>
+      </item>
+      <item row="7" column="0" colspan="2">
+       <widget class="QPlainTextEdit" name="private_key">
+        <property name="placeholderText">
+         <string>-----BEGIN OPENSSH PRIVATE KEY----- ...</string>
+        </property>
+       </widget>
+      </item>
+      <item row="8" column="0" colspan="2">
+       <widget class="QLabel" name="passphrase_l">
+        <property name="text">
+         <string>Passphrase</string>
+        </property>
+       </widget>
+      </item>
+      <item row="9" column="0" colspan="2">
+       <widget class="MyLineEdit" name="private_key_passphrase">
+        <property name="echoMode">
+         <enum>QLineEdit::Password</enum>
+        </property>
+       </widget>
+      </item>
+      <item row="10" column="0">
+       <widget class="QLabel" name="host_key_l">
+        <property name="text">
+         <string>Host key pin</string>
+        </property>
+       </widget>
+      </item>
+      <item row="10" column="1">
+       <widget class="QLabel" name="client_version_l">
+        <property name="text">
+         <string>Client version</string>
+        </property>
+       </widget>
+      </item>
+      <item row="11" column="0">
+       <widget class="MyLineEdit" name="host_key">
+        <property name="placeholderText">
+         <string>Optional: ssh-ed25519 AAAA... (leave empty to accept any key)</string>
+        </property>
+       </widget>
+      </item>
+      <item row="11" column="1">
+       <widget class="MyLineEdit" name="client_version">
+        <property name="placeholderText">
+         <string>Optional, e.g. SSH-2.0-OpenSSH_9.6</string>
+        </property>
+       </widget>
+      </item>
+      <item row="12" column="0" colspan="2">
+       <widget class="QLabel" name="host_key_note">
+        <property name="minimumHeight">
+         <number>52</number>
+        </property>
+        <property name="wordWrap">
+         <bool>true</bool>
+        </property>
+        <property name="text">
+         <string>Empty host key pin means any server key is accepted on first use (stock sing-box behavior). Paste the server's public key above to pin it.</string>
+        </property>
+       </widget>
+      </item>
+     </layout>
+    </widget>
+   </item>
+   <item>
+    <widget class="QToolButton" name="transport_section_toggle">
+     <property name="font">
+      <font>
+       <bold>true</bold>
+      </font>
+     </property>
      <property name="text">
-      <string>Custom payload writes the template to the front proxy — the profile Address/Port above, shown in the proxy fields — after TCP connect, then starts SSH to the SSH server above. The response check (on by default) rejects anything but HTTP 200/101 with a clear error naming the status code; turn it off only if the front sends no response at all.</string>
+      <string>Transport</string>
      </property>
-    </widget>
-   </item>
-   <item row="27" column="0">
-    <widget class="QLabel" name="ws_path_l">
-     <property name="text">
-      <string>WS path</string>
-     </property>
-    </widget>
-   </item>
-   <item row="27" column="1" colspan="2">
-    <widget class="MyLineEdit" name="ws_path">
-     <property name="placeholderText">
-      <string>/ (must start with /)</string>
-     </property>
-    </widget>
-   </item>
-   <item row="28" column="0">
-    <widget class="QLabel" name="ws_host_l">
-     <property name="text">
-      <string>WS Host header</string>
-     </property>
-    </widget>
-   </item>
-   <item row="28" column="1" colspan="2">
-    <widget class="MyLineEdit" name="ws_host">
-     <property name="placeholderText">
-      <string>Defaults to the front host</string>
-     </property>
-    </widget>
-   </item>
-   <item row="29" column="0">
-    <widget class="QLabel" name="ws_headers_l">
-     <property name="text">
-      <string>Extra headers</string>
-     </property>
-    </widget>
-   </item>
-   <item row="29" column="1" colspan="2">
-    <widget class="QPlainTextEdit" name="ws_headers">
-     <property name="placeholderText">
-      <string>One "Name: value" header per line, e.g. User-Agent: Wasla/2.0</string>
-     </property>
-    </widget>
-   </item>
-   <item row="30" column="0" colspan="3">
-    <widget class="QLabel" name="ws_note">
-     <property name="wordWrap">
+     <property name="checkable">
       <bool>true</bool>
      </property>
-     <property name="text">
-      <string>WebSocket upgrades the connection to the front server — the profile Address/Port above, shown in the proxy fields — to a WebSocket stream, then starts SSH to the SSH server above (defaults: front host, port 22). Plain sshd cannot speak WebSocket: run the reference bridge (tools/ws-ssh-bridge/) in front of sshd, or use Cloudflare Tunnel. For WebSocket (TLS) the TLS fields above apply on top of the upgrade.</string>
+     <property name="checked">
+      <bool>true</bool>
+     </property>
+     <property name="toolButtonStyle">
+      <enum>Qt::ToolButtonTextBesideIcon</enum>
+     </property>
+     <property name="arrowType">
+      <enum>Qt::DownArrow</enum>
+     </property>
+     <property name="autoRaise">
+      <bool>true</bool>
      </property>
     </widget>
    </item>
-   <item row="31" column="0" colspan="3">
-    <widget class="QLabel" name="tls_payload_note">
-     <property name="wordWrap">
-      <bool>true</bool>
-     </property>
-     <property name="text">
-      <string>Payload + SSL wraps SSH in TLS to the front server first, then writes the custom payload INSIDE the TLS stream — the payload is read by the HTTP proxy behind the TLS terminator, which forwards to sshd. Server side: a TLS terminator (stunnel, nginx stream, HAProxy) in front of an HTTP proxy; plain sshd cannot do this alone.</string>
-     </property>
+   <item>
+    <widget class="QWidget" name="transport_section" native="true">
+     <layout class="QVBoxLayout" name="transport_layout">
+      <property name="spacing">
+       <number>6</number>
+      </property>
+      <item>
+       <layout class="QHBoxLayout" name="transport_pills">
+        <property name="spacing">
+         <number>4</number>
+        </property>
+        <item>
+         <widget class="QToolButton" name="pill_direct">
+          <property name="text">
+           <string>Direct</string>
+          </property>
+          <property name="checkable">
+           <bool>true</bool>
+          </property>
+          <property name="toolButtonStyle">
+           <enum>Qt::ToolButtonTextOnly</enum>
+          </property>
+         </widget>
+        </item>
+        <item>
+         <widget class="QToolButton" name="pill_http">
+          <property name="text">
+           <string>HTTP</string>
+          </property>
+          <property name="checkable">
+           <bool>true</bool>
+          </property>
+          <property name="toolButtonStyle">
+           <enum>Qt::ToolButtonTextOnly</enum>
+          </property>
+         </widget>
+        </item>
+        <item>
+         <widget class="QToolButton" name="pill_payload">
+          <property name="text">
+           <string>Payload</string>
+          </property>
+          <property name="checkable">
+           <bool>true</bool>
+          </property>
+          <property name="toolButtonStyle">
+           <enum>Qt::ToolButtonTextOnly</enum>
+          </property>
+         </widget>
+        </item>
+        <item>
+         <widget class="QToolButton" name="pill_tls">
+          <property name="text">
+           <string>SSL</string>
+          </property>
+          <property name="checkable">
+           <bool>true</bool>
+          </property>
+          <property name="toolButtonStyle">
+           <enum>Qt::ToolButtonTextOnly</enum>
+          </property>
+         </widget>
+        </item>
+        <item>
+         <widget class="QToolButton" name="pill_tls_payload">
+          <property name="text">
+           <string>Payload + SSL</string>
+          </property>
+          <property name="checkable">
+           <bool>true</bool>
+          </property>
+          <property name="toolButtonStyle">
+           <enum>Qt::ToolButtonTextOnly</enum>
+          </property>
+         </widget>
+        </item>
+        <item>
+         <widget class="QToolButton" name="pill_ws">
+          <property name="text">
+           <string>WS</string>
+          </property>
+          <property name="checkable">
+           <bool>true</bool>
+          </property>
+          <property name="toolButtonStyle">
+           <enum>Qt::ToolButtonTextOnly</enum>
+          </property>
+         </widget>
+        </item>
+        <item>
+         <widget class="QToolButton" name="pill_wss">
+          <property name="text">
+           <string>WSS</string>
+          </property>
+          <property name="checkable">
+           <bool>true</bool>
+          </property>
+          <property name="toolButtonStyle">
+           <enum>Qt::ToolButtonTextOnly</enum>
+          </property>
+         </widget>
+        </item>
+        <item>
+         <widget class="QComboBox" name="transport">
+          <item>
+           <property name="text">
+            <string>Direct</string>
+           </property>
+          </item>
+          <item>
+           <property name="text">
+            <string>SSL (SNI)</string>
+           </property>
+          </item>
+          <item>
+           <property name="text">
+            <string>HTTP proxy</string>
+           </property>
+          </item>
+          <item>
+           <property name="text">
+            <string>Custom payload</string>
+           </property>
+          </item>
+          <item>
+           <property name="text">
+            <string>WebSocket</string>
+           </property>
+          </item>
+          <item>
+           <property name="text">
+            <string>WebSocket (TLS)</string>
+           </property>
+          </item>
+          <item>
+           <property name="text">
+            <string>Payload + SSL</string>
+           </property>
+          </item>
+         </widget>
+        </item>
+        <item>
+         <spacer name="pills_spacer">
+          <property name="orientation">
+           <enum>Qt::Horizontal</enum>
+          </property>
+          <property name="sizeHint" stdset="0">
+           <size>
+            <width>0</width>
+            <height>0</height>
+           </size>
+          </property>
+         </spacer>
+        </item>
+       </layout>
+      </item>
+      <item>
+       <widget class="QLabel" name="direct_note">
+        <property name="wordWrap">
+         <bool>true</bool>
+        </property>
+        <property name="text">
+         <string>Direct TCP to the SSH server — no extra fields. The Address and Port above are the server.</string>
+        </property>
+       </widget>
+      </item>
+      <item>
+       <widget class="QWidget" name="tls_group" native="true">
+        <layout class="QGridLayout" name="tls_grid">
+         <property name="horizontalSpacing">
+          <number>8</number>
+         </property>
+         <property name="verticalSpacing">
+          <number>4</number>
+         </property>
+         <item row="0" column="0">
+          <widget class="QLabel" name="sni_l">
+           <property name="text">
+            <string>SNI</string>
+           </property>
+          </widget>
+         </item>
+         <item row="0" column="1">
+          <widget class="QLabel" name="alpn_l">
+           <property name="text">
+            <string>ALPN</string>
+           </property>
+          </widget>
+         </item>
+         <item row="1" column="0">
+          <widget class="MyLineEdit" name="sni">
+           <property name="placeholderText">
+            <string>Defaults to server host</string>
+           </property>
+          </widget>
+         </item>
+         <item row="1" column="1">
+          <widget class="MyLineEdit" name="alpn">
+           <property name="placeholderText">
+            <string>e.g. h2, http/1.1</string>
+           </property>
+          </widget>
+         </item>
+         <item row="2" column="0">
+          <widget class="QLabel" name="utls_l">
+           <property name="text">
+            <string>uTLS fingerprint</string>
+           </property>
+          </widget>
+         </item>
+         <item row="3" column="0">
+          <widget class="QComboBox" name="utlsFingerprint"/>
+         </item>
+         <item row="4" column="0" colspan="2">
+          <widget class="QCheckBox" name="insecure">
+           <property name="text">
+            <string>Allow insecure (self-signed front certificate)</string>
+           </property>
+          </widget>
+         </item>
+         <item row="5" column="0" colspan="2">
+          <widget class="QLabel" name="tls_note">
+           <property name="minimumHeight">
+            <number>70</number>
+           </property>
+           <property name="wordWrap">
+            <bool>true</bool>
+           </property>
+           <property name="text">
+            <string>SSL (SNI) wraps SSH inside TLS to a front server (a TLS terminator in front of sshd — plain sshd cannot do this). uTLS only disguises the outer TLS ClientHello: it hides the SNI/host, not the fact that SSH runs inside the tunnel.</string>
+           </property>
+          </widget>
+         </item>
+        </layout>
+       </widget>
+      </item>
+      <item>
+       <widget class="QWidget" name="http_group" native="true">
+        <layout class="QGridLayout" name="http_grid">
+         <property name="horizontalSpacing">
+          <number>8</number>
+         </property>
+         <property name="verticalSpacing">
+          <number>4</number>
+         </property>
+         <item row="0" column="0">
+          <widget class="QLabel" name="proxy_server_l">
+           <property name="text">
+            <string>Proxy server</string>
+           </property>
+          </widget>
+         </item>
+         <item row="0" column="1">
+          <widget class="QLabel" name="proxy_port_l">
+           <property name="text">
+            <string>Proxy port</string>
+           </property>
+          </widget>
+         </item>
+         <item row="1" column="0">
+          <widget class="MyLineEdit" name="proxy_server">
+           <property name="placeholderText">
+            <string>e.g. proxy.example.com</string>
+           </property>
+          </widget>
+         </item>
+         <item row="1" column="1">
+          <widget class="QSpinBox" name="proxy_port">
+           <property name="minimum">
+            <number>1</number>
+           </property>
+           <property name="maximum">
+            <number>65535</number>
+           </property>
+           <property name="value">
+            <number>80</number>
+           </property>
+          </widget>
+         </item>
+         <item row="2" column="0">
+          <widget class="QLabel" name="proxy_user_l">
+           <property name="text">
+            <string>Proxy user</string>
+           </property>
+          </widget>
+         </item>
+         <item row="2" column="1">
+          <widget class="QLabel" name="proxy_password_l">
+           <property name="text">
+            <string>Proxy password</string>
+           </property>
+          </widget>
+         </item>
+         <item row="3" column="0">
+          <widget class="MyLineEdit" name="proxy_user">
+           <property name="placeholderText">
+            <string>Optional, for proxies that require auth</string>
+           </property>
+          </widget>
+         </item>
+         <item row="3" column="1">
+          <widget class="MyLineEdit" name="proxy_password">
+           <property name="echoMode">
+            <enum>QLineEdit::Password</enum>
+           </property>
+          </widget>
+         </item>
+         <item row="4" column="0" colspan="2">
+          <widget class="QLabel" name="http_note">
+           <property name="minimumHeight">
+            <number>70</number>
+           </property>
+           <property name="wordWrap">
+            <bool>true</bool>
+           </property>
+           <property name="text">
+            <string>HTTP proxy dials the SSH server through the proxy's CONNECT (stock sing-box http outbound + detour — no extra server setup beyond any CONNECT proxy). The proxy password is never put in share links.</string>
+           </property>
+          </widget>
+         </item>
+        </layout>
+       </widget>
+      </item>
+      <item>
+       <widget class="QWidget" name="ssh_server_group" native="true">
+        <layout class="QGridLayout" name="ssh_server_grid">
+         <property name="horizontalSpacing">
+          <number>8</number>
+         </property>
+         <property name="verticalSpacing">
+          <number>4</number>
+         </property>
+         <item row="0" column="0">
+          <widget class="QLabel" name="ssh_host_l">
+           <property name="text">
+            <string>SSH server</string>
+           </property>
+          </widget>
+         </item>
+         <item row="0" column="1">
+          <widget class="QLabel" name="ssh_port_l">
+           <property name="text">
+            <string>SSH port</string>
+           </property>
+          </widget>
+         </item>
+         <item row="1" column="0">
+          <widget class="MyLineEdit" name="ssh_host">
+           <property name="placeholderText">
+            <string>Defaults to the front proxy host</string>
+           </property>
+          </widget>
+         </item>
+         <item row="1" column="1">
+          <widget class="QSpinBox" name="ssh_port">
+           <property name="minimum">
+            <number>1</number>
+           </property>
+           <property name="maximum">
+            <number>65535</number>
+           </property>
+           <property name="value">
+            <number>22</number>
+           </property>
+          </widget>
+         </item>
+        </layout>
+       </widget>
+      </item>
+      <item>
+       <widget class="QWidget" name="payload_group" native="true">
+        <layout class="QVBoxLayout" name="payload_layout">
+         <property name="spacing">
+          <number>4</number>
+         </property>
+         <item>
+          <widget class="QLabel" name="payload_preset_l">
+           <property name="text">
+            <string>Preset</string>
+           </property>
+          </widget>
+         </item>
+         <item>
+          <widget class="QComboBox" name="payload_preset">
+           <item>
+            <property name="text">
+             <string>Apply a preset…</string>
+            </property>
+           </item>
+           <item>
+            <property name="text">
+             <string>WS upgrade (Jana's provider)</string>
+            </property>
+           </item>
+           <item>
+            <property name="text">
+             <string>vpnhck HTTP (port 80)</string>
+            </property>
+           </item>
+           <item>
+            <property name="text">
+             <string>vpnhck TLS (WSS ports)</string>
+            </property>
+           </item>
+           <item>
+            <property name="text">
+             <string>fastssh WS (ports 80/2086)</string>
+            </property>
+           </item>
+           <item>
+            <property name="text">
+             <string>CONNECT</string>
+            </property>
+           </item>
+           <item>
+            <property name="text">
+             <string>GET</string>
+            </property>
+           </item>
+           <item>
+            <property name="text">
+             <string>POST</string>
+            </property>
+           </item>
+          </widget>
+         </item>
+         <item>
+          <layout class="QHBoxLayout" name="payload_header">
+           <item>
+            <widget class="QLabel" name="payload_l">
+             <property name="text">
+              <string>Payload</string>
+             </property>
+            </widget>
+           </item>
+           <item>
+            <spacer name="payload_header_spacer">
+             <property name="orientation">
+              <enum>Qt::Horizontal</enum>
+             </property>
+             <property name="sizeHint" stdset="0">
+              <size>
+               <width>0</width>
+               <height>0</height>
+              </size>
+             </property>
+            </spacer>
+           </item>
+           <item>
+            <widget class="QLabel" name="payload_hint">
+             <property name="text">
+              <string>type [ to autocomplete</string>
+             </property>
+            </widget>
+           </item>
+          </layout>
+         </item>
+         <item>
+          <widget class="PayloadEditor" name="payload">
+           <property name="placeholderText">
+            <string>e.g. CONNECT [host_port] HTTP/1.1[crlf]Host: [host_port][crlf][crlf]</string>
+           </property>
+           <property name="minimumSize">
+            <size>
+             <width>0</width>
+             <height>110</height>
+            </size>
+           </property>
+          </widget>
+         </item>
+         <item>
+          <widget class="QCheckBox" name="check_response">
+           <property name="text">
+            <string>Check proxy response (accept HTTP 200 / 101)</string>
+           </property>
+           <property name="checked">
+            <bool>true</bool>
+           </property>
+          </widget>
+         </item>
+         <item>
+          <widget class="QLabel" name="payload_preview_l">
+           <property name="text">
+            <string>Preview — what will actually be sent</string>
+           </property>
+          </widget>
+         </item>
+         <item>
+          <widget class="QPlainTextEdit" name="payload_preview">
+           <property name="readOnly">
+            <bool>true</bool>
+           </property>
+           <property name="minimumSize">
+            <size>
+             <width>0</width>
+             <height>90</height>
+            </size>
+           </property>
+          </widget>
+         </item>
+         <item>
+          <widget class="QLabel" name="payload_status">
+           <property name="wordWrap">
+            <bool>true</bool>
+           </property>
+          </widget>
+         </item>
+         <item>
+          <widget class="QLabel" name="payload_note">
+           <property name="minimumHeight">
+            <number>105</number>
+           </property>
+           <property name="wordWrap">
+            <bool>true</bool>
+           </property>
+           <property name="text">
+            <string>Custom payload writes the template to the front proxy — the profile Address/Port above — after TCP connect, then starts SSH to the SSH server above. The response check (on by default) rejects anything but HTTP 200/101 with a clear error naming the status code; turn it off only if the front sends no response at all.</string>
+           </property>
+          </widget>
+         </item>
+         <item>
+          <widget class="QLabel" name="tls_payload_note">
+           <property name="minimumHeight">
+            <number>105</number>
+           </property>
+           <property name="wordWrap">
+            <bool>true</bool>
+           </property>
+           <property name="text">
+            <string>Payload + SSL wraps SSH in TLS to the front server first, then writes the custom payload INSIDE the TLS stream — the payload is read by the HTTP proxy behind the TLS terminator, which forwards to sshd. Server side: a TLS terminator (stunnel, nginx stream, HAProxy) in front of an HTTP proxy; plain sshd cannot do this alone.</string>
+           </property>
+          </widget>
+         </item>
+        </layout>
+       </widget>
+      </item>
+      <item>
+       <widget class="QWidget" name="ws_group" native="true">
+        <layout class="QGridLayout" name="ws_grid">
+         <property name="horizontalSpacing">
+          <number>8</number>
+         </property>
+         <property name="verticalSpacing">
+          <number>4</number>
+         </property>
+         <item row="0" column="0">
+          <widget class="QLabel" name="ws_path_l">
+           <property name="text">
+            <string>WS path</string>
+           </property>
+          </widget>
+         </item>
+         <item row="0" column="1">
+          <widget class="QLabel" name="ws_host_l">
+           <property name="text">
+            <string>WS Host header</string>
+           </property>
+          </widget>
+         </item>
+         <item row="1" column="0">
+          <widget class="MyLineEdit" name="ws_path">
+           <property name="placeholderText">
+            <string>/ (must start with /)</string>
+           </property>
+          </widget>
+         </item>
+         <item row="1" column="1">
+          <widget class="MyLineEdit" name="ws_host">
+           <property name="placeholderText">
+            <string>Defaults to the front host</string>
+           </property>
+          </widget>
+         </item>
+         <item row="2" column="0" colspan="2">
+          <widget class="QLabel" name="ws_headers_l">
+           <property name="text">
+            <string>Extra headers</string>
+           </property>
+          </widget>
+         </item>
+         <item row="3" column="0" colspan="2">
+          <widget class="QPlainTextEdit" name="ws_headers">
+           <property name="placeholderText">
+            <string>One "Name: value" header per line, e.g. User-Agent: Wasla/2.0</string>
+           </property>
+          </widget>
+         </item>
+         <item row="4" column="0" colspan="2">
+          <widget class="QLabel" name="ws_note">
+           <property name="minimumHeight">
+            <number>120</number>
+           </property>
+           <property name="wordWrap">
+            <bool>true</bool>
+           </property>
+           <property name="text">
+            <string>WebSocket upgrades the connection to the front server — the profile Address/Port above — to a WebSocket stream, then starts SSH to the SSH server above (defaults: front host, port 22). Plain sshd cannot speak WebSocket: run the reference bridge (tools/ws-ssh-bridge/) in front of sshd, or use Cloudflare Tunnel. For WebSocket (TLS) the TLS fields above apply on top of the upgrade.</string>
+           </property>
+          </widget>
+         </item>
+        </layout>
+       </widget>
+      </item>
+     </layout>
     </widget>
    </item>
   </layout>
@@ -527,6 +848,11 @@
    <class>MyLineEdit</class>
    <extends>QLineEdit</extends>
    <header>ui/widget/MyLineEdit.h</header>
+  </customwidget>
+  <customwidget>
+   <class>PayloadEditor</class>
+   <extends>QPlainTextEdit</extends>
+   <header>ui/edit/payload_editor.h</header>
   </customwidget>
  </customwidgets>
  <resources/>

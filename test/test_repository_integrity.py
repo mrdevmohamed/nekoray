@@ -805,24 +805,32 @@ class RepositoryIntegrityTests(unittest.TestCase):
     def test_ssh_2c_gui_payload(self) -> None:
         # Phase 2c: the editor offers Custom payload as transport
         # index 3 (0 Direct, 1 SSL (SNI), 2 HTTP proxy) with a payload
-        # text area + preset menu + placeholder legend + sshd host/port
-        # fields + response-check toggle, and clears the payload
-        # fields when the user switches away — same convention as the
-        # TLS/HTTP fields. The 2a proxy server/port widgets double as
-        # the front-endpoint display in payload mode (the front IS the
-        # profile Address/Port), so they are shown disabled there.
+        # text area + preset menu + sshd host/port fields +
+        # response-check toggle, and clears the payload fields when
+        # the user switches away — same convention as the TLS/HTTP
+        # fields.
+        # Redesign (2026-12-04): the placeholder legend is gone —
+        # autocomplete + live preview replaced it (see
+        # test_ssh_editor_redesign) — and the 2a proxy server/port
+        # widgets no longer double as a disabled front-endpoint
+        # display in payload mode; the front IS the profile
+        # Address/Port, shown once at the top of the dialog.
         ui = (ROOT / "ui" / "edit" / "edit_ssh.ui").read_text(encoding="utf-8")
         self.assertIn("Custom payload", ui)
         for widget in (
             "payload_preset",
             "payload",
-            "payload_legend",
             "ssh_host",
             "ssh_port",
             "check_response",
             "payload_note",
         ):
             self.assertIn(f'name="{widget}"', ui, f"edit_ssh.ui must have {widget}")
+        self.assertNotIn(
+            'name="payload_legend"',
+            ui,
+            "the placeholder legend was replaced by autocomplete + live preview",
+        )
         self.assertIn("WS upgrade (Jana's provider)", ui)
         self.assertIn("vpnhck HTTP (port 80)", ui)
         self.assertIn("fastssh WS (ports 80/2086)", ui)
@@ -844,6 +852,101 @@ class RepositoryIntegrityTests(unittest.TestCase):
             "GET / HTTP/1.1[crlf]Host: uk.sshws.net[crlf]Upgrade: websocket[crlf][crlf]",
         ):
             self.assertIn(preset, edit, f"editor preset must be verbatim: {preset[:40]}...")
+
+    def test_ssh_editor_redesign(self) -> None:
+        # SSH editor redesign (2026-12-04, Jana-approved mockup):
+        # two-column compact layout with collapsible sections, a
+        # transport pill switcher instead of the dropdown, only the
+        # selected transport's field group shown, the disabled proxy
+        # mirror fields removed, and a payload editor with
+        # autocomplete + live preview + blank-line warning.
+        # The bean/core contract is unchanged: the hidden combo
+        # stays the state holder with the same index mapping, and
+        # onEnd keeps clearing foreign fields.
+        ui = (ROOT / "ui" / "edit" / "edit_ssh.ui").read_text(encoding="utf-8")
+        for widget in (
+            "ssh_section_toggle",
+            "ssh_section",
+            "transport_section_toggle",
+            "transport_section",
+            "pill_direct",
+            "pill_http",
+            "pill_payload",
+            "pill_tls",
+            "pill_tls_payload",
+            "pill_ws",
+            "pill_wss",
+            "direct_note",
+            "tls_group",
+            "http_group",
+            "ssh_server_group",
+            "payload_group",
+            "ws_group",
+            "payload_preview",
+            "payload_status",
+            "payload_hint",
+        ):
+            self.assertIn(f'name="{widget}"', ui, f"edit_ssh.ui must have {widget}")
+        # The transport combo keeps all 7 entries (it is the state
+        # holder, hidden at runtime) — and the pill labels are the
+        # short forms from the mockup.
+        for label in ("Direct", "SSL (SNI)", "HTTP proxy", "Custom payload", "WebSocket (TLS)", "Payload + SSL"):
+            self.assertIn(label, ui)
+
+        edit = (ROOT / "ui" / "edit" / "edit_ssh.cpp").read_text(encoding="utf-8")
+        self.assertIn("ui->transport->setVisible(false)", edit)
+        for pill, index in (
+            ("pill_direct", 0),
+            ("pill_tls", 1),
+            ("pill_http", 2),
+            ("pill_payload", 3),
+            ("pill_ws", 4),
+            ("pill_wss", 5),
+            ("pill_tls_payload", 6),
+        ):
+            self.assertIn(
+                f"pillGroup->addButton(ui->{pill}, {index})",
+                edit,
+                f"{pill} must map to transport index {index}",
+            )
+        self.assertIn("updatePayloadPreview", edit)
+        self.assertIn("PayloadPlaceholders::expand", edit)
+        self.assertIn("Ends with a blank line", edit)
+        self.assertIn("Does not end with a blank line", edit)
+        # The mirror is gone: no code may re-enable or refill the
+        # proxy fields outside HTTP mode.
+        self.assertNotIn("setEnabled(!isPayload", edit)
+
+        # The autocomplete/highlight table must offer exactly the
+        # placeholders the engine supports (same 16 spellings the
+        # engine test pins in payload.go) — no invented ones.
+        for name in (
+            "payload_editor.h",
+            "payload_editor.cpp",
+        ):
+            self.assertTrue((ROOT / "ui" / "edit" / name).is_file(), f"ui/edit/{name} must exist")
+        table = (ROOT / "ui" / "edit" / "payload_editor.cpp").read_text(encoding="utf-8")
+        for placeholder in (
+            '"[host_port]"',
+            '"[ssh_host]"',
+            '"[ssh_port]"',
+            '"[host]"',
+            '"[port]"',
+            '"[ssh]"',
+            '"[protocol]"',
+            '"[ua]"',
+            '"[crlf]"',
+            '"[lf]"',
+            '"[raw]"',
+            '"[real_raw]"',
+            '"[netData]"',
+            '"[realData]"',
+            '"[method]"',
+            '"[random]"',
+        ):
+            self.assertIn(placeholder, table, f"autocomplete must offer {placeholder}")
+        self.assertNotIn("[split]", table, "the engine has no [split] placeholder")
+        self.assertNotIn("[instant_split]", table)
 
     def test_ssh_2c_link_round_trip(self) -> None:
         # ssh://...?transport=payload&payload=<URL-encoded template>
