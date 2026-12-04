@@ -224,5 +224,12 @@ jobs:
           path: deployment
       - name: Release
         if: github.event.inputs.publish != 'y'
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          ./ghr -delete -t "${{ github.token }}" -n "${{ github.event.inputs.tag }}" "${{ github.event.inputs.tag }}" deployment
+          TAG="${{ github.event.inputs.tag }}"
+          NOTES=$(gh api "repos/${{ github.repository }}/releases/generate-notes" -f tag_name="$TAG" --jq '.body' 2>/dev/null || true)
+          if [ -z "$NOTES" ]; then
+            NOTES="Wasla $TAG"
+          fi
+          ./ghr -delete -t "${{ github.token }}" -n "$TAG" -b "$NOTES" "$TAG" deployment

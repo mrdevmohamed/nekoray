@@ -108,6 +108,17 @@ class RepositoryIntegrityTests(unittest.TestCase):
         self.assertNotIn("actions/upload-artifact@v3", workflow)
         self.assertNotIn("actions/download-artifact@v3", workflow)
 
+    def test_release_step_generates_release_notes(self) -> None:
+        # Releases used to ship with an empty body (v2.0.0-v2.0.3): ghr
+        # only sets a body with -b, which was never passed. The Release
+        # step must generate notes from the tag and pass them to ghr.
+        workflow = (ROOT / ".github" / "workflows" / "build-wasla-cmake.yml").read_text(
+            encoding="utf-8"
+        )
+        self.assertIn("releases/generate-notes", workflow)
+        self.assertIn('-b "$NOTES"', workflow)
+        self.assertIn("./ghr -delete", workflow)
+
     def test_qt6_only(self) -> None:
         # Qt 5 is no longer supported anywhere in the build.
         self.assertRegex(self.cmake, r"set\(\s*QT_VERSION_MAJOR\s+6\s*\)")
