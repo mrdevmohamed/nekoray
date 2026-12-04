@@ -2,7 +2,10 @@
 //
 // Chain link: after TCP connect to the front proxy, write the
 // payload template with substitutions, optionally validate the
-// proxy's HTTP response, then hand the socket to ssh.NewClientConn.
+// proxy's HTTP response, then discard everything up to the SSH
+// banner (seekSSHBanner — a double-GET payload's first response
+// body would otherwise overflow x/crypto's 255-byte version
+// reader), and hand the socket to ssh.NewClientConn.
 //
 // The payload is just bytes — the same link also serves the
 // "WS via payload" variant (the template is a WS upgrade request).
@@ -39,6 +42,8 @@
 package sshx
 
 import (
+	"bufio"
+	"bytes"
 	"context"
 	"crypto/rand"
 	"encoding/hex"
@@ -67,6 +72,83 @@ const payloadIOTimeout = 10 * time.Second
 // maxPayloadResponse is the largest proxy response header block the
 // validation reads (8 KiB — far above any status line + headers).
 const maxPayloadResponse = 8 * 1024
+
+// maxBannerSeekBytes caps how much front-proxy output the banner
+// seek discards before giving up (1 MiB). Together with the
+// payloadIOTimeout deadline this bounds a stream that never sends
+// an SSH banner — it cannot hang or consume memory forever.
+const maxBannerSeekBytes = 1 << 20
+
+// bannerConn replays bytes already read from the underlying conn
+// (the SSH banner line plus anything buffered past it) before
+// reading from the conn itself. All other methods delegate to the
+// embedded conn, so deadlines and Close behave exactly as on the
+// raw conn.
+type bannerConn struct {
+	net.Conn
+	prefix []byte
+	off    int
+}
+
+func (c *bannerConn) Read(b []byte) (int, error) {
+	if c.off < len(c.prefix) {
+		n := copy(b, c.prefix[c.off:])
+		c.off += n
+		return n, nil
+	}
+	return c.Conn.Read(b)
+}
+
+// seekSSHBanner discards everything the front proxy sends up to the
+// SSH banner and returns a conn that replays the banner line (plus
+// any bytes already buffered past it) for ssh.NewClientConn.
+//
+// Why this exists (2026-12-04, live failure on profile vpnhck-ws):
+// a double-GET payload gets TWO responses — the first GET's
+// response carries an HTML body. x/crypto's readVersion reads
+// byte-at-a-time and overflows ("ssh: overflow reading version
+// string") once more than 255 bytes precede the SSH banner, so a
+// single long body line — or long headers in total — kills the
+// handshake before the banner is ever seen. Flipping
+// check_response on does NOT help: the validator only consumes the
+// first response's headers, the body still poisons the stream.
+// The seek reads lines with NO 255-byte cap and discards them until
+// one starts with "SSH-", so any number of pipelined responses and
+// bodies is harmless.
+//
+// Runs under the caller's payloadIOTimeout deadline (set by
+// payloadDialer.DialContext); the byte cap is the second guard.
+func seekSSHBanner(conn net.Conn) (net.Conn, error) {
+	reader := bufio.NewReader(conn)
+	total := 0
+	for {
+		line, err := reader.ReadBytes('\n')
+		total += len(line)
+		if bytes.HasPrefix(line, []byte("SSH-")) {
+			// Replay the banner line plus anything the buffered
+			// reader already pulled past it (e.g. the first SSH
+			// binary packet bytes arriving in the same segment).
+			prefix := append([]byte(nil), line...)
+			if n := reader.Buffered(); n > 0 {
+				rest := make([]byte, n)
+				if _, rerr := io.ReadFull(reader, rest); rerr != nil {
+					return nil, E.Cause(rerr, "ssh payload: read buffered bytes after SSH banner")
+				}
+				prefix = append(prefix, rest...)
+			}
+			return &bannerConn{Conn: conn, prefix: prefix}, nil
+		}
+		if total > maxBannerSeekBytes {
+			return nil, E.New("ssh payload: no SSH banner within ", maxBannerSeekBytes, " bytes of front-proxy output (check the payload template and the front proxy)")
+		}
+		if err != nil {
+			if err == io.EOF {
+				return nil, E.New("ssh payload: front proxy closed the connection before sending an SSH banner (check the payload template and the front proxy)")
+			}
+			return nil, E.Cause(err, "ssh payload: read front-proxy output while seeking SSH banner")
+		}
+	}
+}
 
 // expandPayload substitutes the template placeholders for one
 // connection. [random] gets a fresh nonce on every call; every other
@@ -202,7 +284,17 @@ func (d *payloadDialer) DialContext(ctx context.Context, network string, destina
 			return nil, err
 		}
 	}
-	return conn, nil
+	// Discard everything up to the SSH banner (first response's
+	// body, any further pipelined responses) — see seekSSHBanner.
+	// Without this, x/crypto's readVersion overflows on any
+	// pre-banner output over 255 bytes total, e.g. the HTML body
+	// of a double-GET payload's first response.
+	bannerConn, err := seekSSHBanner(conn)
+	if err != nil {
+		conn.Close()
+		return nil, err
+	}
+	return bannerConn, nil
 }
 
 func (d *payloadDialer) ListenPacket(ctx context.Context, destination M.Socksaddr) (net.PacketConn, error) {
