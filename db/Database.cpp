@@ -192,6 +192,8 @@ namespace WaslaGui {
             bean = new WaslaGui_fmt::CustomBean();
         } else if (type == "ssh") {
             bean = new WaslaGui_fmt::SSHBean();
+        } else if (type == "openvpn") {
+            bean = new WaslaGui_fmt::OpenVPNBean();
         } else {
             bean = new WaslaGui_fmt::AbstractBean(-114514);
         }

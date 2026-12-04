@@ -9,6 +9,12 @@ namespace WaslaGui_fmt {
     struct CoreObjOutboundBuildResult {
     public:
         QJsonObject outbound;
+        // Endpoint object for beans that map to a sing-box endpoint
+        // instead of an outbound (OpenVPN: `openvpn-client`).
+        // ConfigBuilder puts it in the top-level `endpoints` array
+        // under the same tag scheme as outbounds; `outbound` stays
+        // empty for such beans. Empty for most beans.
+        QJsonObject endpoint;
         // Extra outbounds the main outbound dials through (Phase 2a:
         // the stock `http` proxy outbound for SSH-over-CONNECT).
         // ConfigBuilder tags each one and, for the first, sets

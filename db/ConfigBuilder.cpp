@@ -177,6 +177,23 @@ namespace WaslaGui {
         status->ipListDirect += line;                                            \
     }
 
+    // Allocate a loopback port for one generated object (an OpenVPN
+    // SOCKS gateway) that no other port in this config uses. MkPort()
+    // asks the OS for a currently-free port, but sequential calls can
+    // hand back a port a previous call just released — so re-roll
+    // while the port is already used by this config. The port only
+    // needs to be consistent within a single generated config (the
+    // gateway inbound + socks outbound are emitted together); it is
+    // never persisted in a bean or shown in the editor.
+    int AllocLocalPort(const std::shared_ptr<BuildConfigStatus> &status) {
+        int port = 0;
+        do {
+            port = MkPort();
+        } while (status->usedLocalPorts.contains(port));
+        status->usedLocalPorts += port;
+        return port;
+    }
+
     QString BuildChainInternal(int chainId, const QList<std::shared_ptr<ProxyEntity>> &ents,
                                const std::shared_ptr<BuildConfigStatus> &status,
                                const QString &tagOverride,
@@ -187,6 +204,10 @@ namespace WaslaGui {
 
         QString pastTag;
         int pastExternalStat = 0;
+        // Whether the previous ent's object went to `endpoints` (an
+        // OpenVPN endpoint) instead of `outbounds`: the chain detour
+        // below must be set on whichever array holds it.
+        bool pastIsEndpoint = false;
         int index = 0;
 
         for (const auto &ent: ents) {
@@ -241,23 +262,87 @@ namespace WaslaGui {
                 if (!status->globalProfiles.contains(ent->id)) status->globalProfiles += ent->id;
             }
 
+            // The tag the past hop detours to: normally this hop's own
+            // tag, but a chained OpenVPN hop is reached through its
+            // SOCKS gateway (created below), so the past hop detours
+            // to the gateway tag instead of the endpoint tag.
+            QString nextHopTag = tagOut;
+            if (index > 0 && ent->type == "openvpn") {
+                nextHopTag = tagOut + "-gw";
+            }
+
             if (index > 0) {
                 // chain rules: past
                 if (pastExternalStat == 0) {
-                    auto replaced = status->outbounds.last().toObject();
-                    replaced["detour"] = tagOut;
-                    status->outbounds.removeLast();
-                    status->outbounds += replaced;
+                    // The past object may be an endpoint (OpenVPN) or
+                    // an outbound; detour lives on whichever array
+                    // holds it. The target is nextHopTag (the next
+                    // hop's tag, or its gateway tag for a chained
+                    // OpenVPN hop).
+                    if (pastIsEndpoint) {
+                        auto replaced = status->endpoints.last().toObject();
+                        replaced["detour"] = nextHopTag;
+                        status->endpoints.removeLast();
+                        status->endpoints += replaced;
+                    } else {
+                        auto replaced = status->outbounds.last().toObject();
+                        replaced["detour"] = nextHopTag;
+                        status->outbounds.removeLast();
+                        status->outbounds += replaced;
+                    }
                 } else {
                     status->routingRules += QJsonObject{
                         {"inbound", QJsonArray{pastTag + "-mapping"}},
-                        {"outbound", tagOut},
+                        {"outbound", nextHopTag},
                     };
                 }
             } else {
                 // index == 0 means last profile in chain / not chain
                 chainTagOut = tagOut;
                 status->result->outboundStat = ent->traffic_data;
+            }
+
+            // SOCKS gateway for a chained OpenVPN hop (Jana's design):
+            // an endpoint cannot be dialed like an outbound, so when a
+            // preceding hop must go through this tunnel, the core also
+            // brings up a local SOCKS5 gateway into it: a socks inbound
+            // on 127.0.0.1:<port> with a route rule sending its
+            // connections to this endpoint tag, plus a socks outbound at
+            // the same port that the preceding hop detours through
+            // (nextHopTag above). Pure sing-box primitives, no new
+            // protocol code. Only the chain-detour case creates one: a
+            // standalone OpenVPN profile, the outermost hop (index 0),
+            // and route targets (single-ent builds, index 0) get no
+            // extra listener. Appended here — after the past-detour
+            // block above, so outbounds.last()/endpoints.last() there
+            // still refer to the past hop's object — and before this
+            // hop's own object is emitted below.
+            if (index > 0 && ent->type == "openvpn") {
+                auto gwPort = AllocLocalPort(status);
+                auto gwInTag = tagOut + "-gw-in";
+                auto gwTag = tagOut + "-gw";
+                status->inbounds += QJsonObject{
+                    {"type", "socks"},
+                    {"tag", gwInTag},
+                    {"listen", "127.0.0.1"},
+                    {"listen_port", gwPort},
+                };
+                // First-match-wins: appended during BuildChain, before
+                // the host-route / user / final rules below.
+                status->routingRules += QJsonObject{
+                    {"inbound", QJsonArray{gwInTag}},
+                    {"outbound", tagOut},
+                };
+                status->outbounds += QJsonObject{
+                    {"type", "socks"},
+                    {"tag", gwTag},
+                    {"server", "127.0.0.1"},
+                    {"server_port", gwPort},
+                };
+                // The gateway is an internal hop, not a profile: hide
+                // it from the connection list like the other
+                // non-outermost hops.
+                status->result->ignoreConnTag << gwTag;
             }
 
             // chain rules: this
@@ -288,6 +373,12 @@ namespace WaslaGui {
                     ext_socks_port = MkPort();
                 }
             }
+            // Record the ports this config already uses so a gateway
+            // allocated below never collides with them.
+            if (thisExternalStat > 0) {
+                status->usedLocalPorts += ext_mapping_port;
+                status->usedLocalPorts += ext_socks_port;
+            }
             if (thisExternalStat == 2) dataStore->need_keep_vpn_off = true;
             if (thisExternalStat == 1) {
                 // mapping
@@ -308,9 +399,13 @@ namespace WaslaGui {
                 }
             }
 
-            // Outbound
+            // Outbound (or endpoint: a bean may map to a sing-box
+            // endpoint instead, e.g. OpenVPN `openvpn-client` — the
+            // object goes to status->endpoints, same tag scheme).
 
             QJsonObject outbound;
+            QJsonObject endpoint;
+            bool isEndpoint = false;
             auto stream = GetStreamSettings(ent->bean.get());
 
             // Extra outbounds the bean emitted (Phase 2a: the stock
@@ -337,7 +432,7 @@ namespace WaslaGui {
                 outbound["server_port"] = ext_socks_port;
             } else {
                 const auto coreR = ent->bean->BuildCoreObjSingBox();
-                if (coreR.outbound.isEmpty()) {
+                if (coreR.outbound.isEmpty() && coreR.endpoint.isEmpty()) {
                     status->result->error = "unsupported outbound";
                     return {};
                 }
@@ -346,11 +441,17 @@ namespace WaslaGui {
                     return {};
                 }
                 outbound = coreR.outbound;
+                endpoint = coreR.endpoint;
+                isEndpoint = !endpoint.isEmpty();
                 extraOutbounds = coreR.extra_outbounds;
             }
 
             // outbound misc
-            outbound["tag"] = tagOut;
+            if (isEndpoint) {
+                endpoint["tag"] = tagOut;
+            } else {
+                outbound["tag"] = tagOut;
+            }
             ent->traffic_data->id = ent->id;
             ent->traffic_data->tag = tagOut.toStdString();
             status->result->outboundStats += ent->traffic_data;
@@ -379,8 +480,9 @@ namespace WaslaGui {
             // apply domain_strategy (kept, not migrated to domain_resolver
             // in this change — but "AsIs" is rejected by sing-box 1.14,
             // where it is the zero value, so it and "" are omitted).
+            // Endpoints have no domain_strategy; skip for them.
             auto outboundDomainStrategy = dataStore->routing->outbound_domain_strategy;
-            if (!outboundDomainStrategy.isEmpty() && outboundDomainStrategy != "AsIs") {
+            if (!isEndpoint && !outboundDomainStrategy.isEmpty() && outboundDomainStrategy != "AsIs") {
                 outbound["domain_strategy"] = outboundDomainStrategy;
             }
             // apply mux
@@ -395,8 +497,13 @@ namespace WaslaGui {
                 muxApplied = true;
             }
 
-            // apply custom outbound settings
-            MergeJson(outbound, QString2QJsonObject(ent->bean->custom_outbound));
+            // apply custom outbound settings (same semantics for an
+            // endpoint: merged into the endpoint object).
+            if (isEndpoint) {
+                MergeJson(endpoint, QString2QJsonObject(ent->bean->custom_outbound));
+            } else {
+                MergeJson(outbound, QString2QJsonObject(ent->bean->custom_outbound));
+            }
 
             // Bypass Lookup for the first profile
             auto serverAddress = ent->bean->serverAddress;
@@ -448,7 +555,13 @@ namespace WaslaGui {
                 }
             }
 
-            status->outbounds += outbound;
+            if (isEndpoint) {
+                status->endpoints += endpoint;
+                pastIsEndpoint = true;
+            } else {
+                status->outbounds += outbound;
+                pastIsEndpoint = false;
+            }
             pastTag = tagOut;
             pastExternalStat = thisExternalStat;
             index++;
@@ -534,10 +647,12 @@ namespace WaslaGui {
     // dataStore->routing->host_profile_routes, a JSON string of
     // [{"pattern": "facebook.com", "profile_id": 12}, ...], evaluated in
     // table order (first matching row wins). For each surviving row the
-    // referenced profile is emitted as a `route-<id>` outbound via the
-    // chain path (so external cores, mapping inbounds and detours behave
-    // like the main chain) and a per-row rule pointing at it is appended
-    // to status->routingRules — before the user proxy/direct/block rules.
+    // referenced profile is emitted as a `route-<id>` outbound — or an
+    // endpoint with that tag when the profile maps to one (OpenVPN) —
+    // via the chain path (so external cores, mapping inbounds and
+    // detours behave like the main chain) and a per-row rule pointing
+    // at it is appended to status->routingRules — before the user
+    // proxy/direct/block rules.
     // A chain target is emitted member by member as
     // `route-<chainId>-<memberId>` outbounds, and its rule points at the
     // chain head tag (the outermost member). Custom JSON rules still
@@ -805,6 +920,11 @@ namespace WaslaGui {
 
         status->result->coreConfig.insert("inbounds", status->inbounds);
         status->result->coreConfig.insert("outbounds", status->outbounds);
+        // Endpoints share the tag namespace with outbounds (see
+        // BuildConfigStatus); emit only when a profile mapped to one.
+        if (!status->endpoints.isEmpty()) {
+            status->result->coreConfig.insert("endpoints", status->endpoints);
+        }
 
         // user rule
         if (!status->forTest) {

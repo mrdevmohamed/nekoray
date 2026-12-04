@@ -10,6 +10,7 @@
 #include "ui/edit/edit_quic.h"
 #include "ui/edit/edit_custom.h"
 #include "ui/edit/edit_ssh.h"
+#include "ui/edit/edit_openvpn.h"
 
 #include "fmt/includes.h"
 #include "fmt/Preset.hpp"
@@ -129,6 +130,7 @@ DialogEditProfile::DialogEditProfile(const QString &_type, int profileOrGroupId,
         LOAD_TYPE("hysteria2")
         LOAD_TYPE("tuic")
         LOAD_TYPE("ssh")
+        LOAD_TYPE("openvpn")
         ui->type->addItem(tr("Custom (%1 outbound)").arg(software_core_name), "internal");
         ui->type->addItem(tr("Custom (%1 config)").arg(software_core_name), "internal-full");
         ui->type->addItem(tr("Custom (Extra Core)"), "custom");
@@ -244,6 +246,14 @@ void DialogEditProfile::typeSelected(const QString &newType) {
         // GetStreamSettings() returns nullptr for SSHBean, so the dialog
         // hides the right panel automatically.
         auto _innerWidget = new EditSSH(this);
+        innerWidget = _innerWidget;
+        innerEditor = _innerWidget;
+    } else if (type == "openvpn") {
+        // No right-side stream settings either: OpenVPNBean has no
+        // V2Ray transport (GetStreamSettings() returns nullptr), so
+        // the dialog hides the right panel automatically, like SSH.
+        // The server address/port at the top are the first remote.
+        auto _innerWidget = new EditOpenVPN(this);
         innerWidget = _innerWidget;
         innerEditor = _innerWidget;
     } else if (type == "custom" || type == "internal" || type == "internal-full") {

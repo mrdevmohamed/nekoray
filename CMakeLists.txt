@@ -147,6 +147,7 @@ set(PROJECT_SOURCES
         fmt/Bean2External.cpp
         fmt/Bean2Link.cpp
         fmt/Link2Bean.cpp
+        fmt/OpenVPNBean.hpp # openvpn-client endpoint (Phase A)
         fmt/ChainBean.hpp # translate
 
         sub/GroupUpdater.cpp
@@ -196,6 +197,10 @@ set(PROJECT_SOURCES
         ui/edit/edit_ssh.h
         ui/edit/edit_ssh.cpp
         ui/edit/edit_ssh.ui
+
+        ui/edit/edit_openvpn.h
+        ui/edit/edit_openvpn.cpp
+        ui/edit/edit_openvpn.ui
 
         ui/edit/payload_editor.h
         ui/edit/payload_editor.cpp
