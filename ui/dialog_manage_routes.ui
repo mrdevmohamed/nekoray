@@ -605,6 +605,17 @@ For more information, see the document &quot;Configuration/DNS&quot;.</string>
          </layout>
         </widget>
        </item>
+       <item>
+        <widget class="QGroupBox" name="hostProfileGroupBox">
+         <property name="title">
+          <string>Host → Profile</string>
+         </property>
+         <property name="toolTip">
+          <string>Route a host pattern through a specific profile instead of the started one. First matching row wins. Takes effect after stop + start.</string>
+         </property>
+         <layout class="QVBoxLayout" name="hostProfileLayout"/>
+        </widget>
+       </item>
       </layout>
      </widget>
     </widget>

@@ -366,7 +366,12 @@ namespace WaslaGui {
     }
 
     QString Routing::DisplayRouting() const {
-        return QStringLiteral("[Proxy] %1\n[Proxy] %2\n[Direct] %3\n[Direct] %4\n[Block] %5\n[Block] %6\n[Default Outbound] %7\n[DNS] %8")
+        // Host -> Profile rules: count the stored rows (malformed JSON
+        // counts as zero, same as ConfigBuilder treats it as empty).
+        int hostRouteCount = 0;
+        auto hostRouteDoc = QJsonDocument::fromJson(host_profile_routes.toUtf8());
+        if (hostRouteDoc.isArray()) hostRouteCount = hostRouteDoc.array().size();
+        return QStringLiteral("[Proxy] %1\n[Proxy] %2\n[Direct] %3\n[Direct] %4\n[Block] %5\n[Block] %6\n[Default Outbound] %7\n[DNS] %8\n[Host → Profile] %9 rules")
             .arg(SplitLinesSkipSharp(proxy_domain).join(","), 10)
             .arg(SplitLinesSkipSharp(proxy_ip).join(","), 10)
             .arg(SplitLinesSkipSharp(direct_domain).join(","), 10)
@@ -374,7 +379,8 @@ namespace WaslaGui {
             .arg(SplitLinesSkipSharp(block_domain).join(","), 10)
             .arg(SplitLinesSkipSharp(block_ip).join(","), 10)
             .arg(def_outbound)
-            .arg(use_dns_object ? "DNS Object" : "Simple DNS");
+            .arg(use_dns_object ? "DNS Object" : "Simple DNS")
+            .arg(hostRouteCount);
     }
 
     QStringList Routing::List() {

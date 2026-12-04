@@ -3,13 +3,23 @@
 
 #include "3rdparty/qv2ray/v2/ui/widgets/editors/w_JsonEditor.hpp"
 #include "3rdparty/qv2ray/v3/components/GeositeReader/GeositeReader.hpp"
+#include "db/Database.hpp"
 #include "main/GuiUtils.hpp"
 #include "fmt/Preset.hpp"
 
+#include <QComboBox>
 #include <QFile>
+#include <QHeaderView>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QMessageBox>
 #include <QListWidget>
 #include <QLineEdit>
+#include <QPushButton>
+#include <QTableWidget>
+
+#include <algorithm>
 
 #define REFRESH_ACTIVE_ROUTING(name, obj)           \
     this->active_routing = name;                    \
@@ -84,6 +94,37 @@ DialogManageRoutes::DialogManageRoutes(QWidget *parent) : QDialog(parent), ui(ne
     ui->proxyIPLayout->addWidget(proxyIPTxt, 0, 0);
     ui->blockIPLayout->addWidget(blockIPTxt, 0, 0);
     //
+    // Host -> Profile routing table (Phase B): built programmatically
+    // into the hostProfileLayout placeholder in the .ui, like the
+    // AutoCompleteTextEdit lists above.
+    hostProfileTable = new QTableWidget(this);
+    hostProfileTable->setColumnCount(2);
+    hostProfileTable->setHorizontalHeaderLabels({tr("Pattern"), tr("Profile")});
+    hostProfileTable->horizontalHeader()->setSectionResizeMode(0, QHeaderView::Stretch);
+    hostProfileTable->horizontalHeader()->setSectionResizeMode(1, QHeaderView::Stretch);
+    hostProfileTable->setSelectionBehavior(QAbstractItemView::SelectRows);
+    hostProfileTable->setSelectionMode(QAbstractItemView::SingleSelection);
+    hostProfileTable->setToolTip(tr("First matching row wins. Pattern is a domain (suffix match), IP/CIDR, or geoip:/geosite: rule."));
+    hostProfileAddBtn = new QPushButton(tr("Add"), this);
+    hostProfileRemoveBtn = new QPushButton(tr("Remove"), this);
+    connect(hostProfileAddBtn, &QPushButton::clicked, this, [=] {
+        auto eligible = eligibleHostRouteProfiles();
+        if (eligible.isEmpty()) return;
+        addHostProfileRow("", eligible.first()->id);
+        hostProfileTable->selectRow(hostProfileTable->rowCount() - 1);
+    });
+    connect(hostProfileRemoveBtn, &QPushButton::clicked, this, [=] {
+        auto row = hostProfileTable->currentRow();
+        if (row >= 0) hostProfileTable->removeRow(row);
+    });
+    auto *hostProfileBtnLayout = new QHBoxLayout;
+    hostProfileBtnLayout->addStretch();
+    hostProfileBtnLayout->addWidget(hostProfileAddBtn);
+    hostProfileBtnLayout->addWidget(hostProfileRemoveBtn);
+    ui->hostProfileLayout->addWidget(hostProfileTable);
+    ui->hostProfileLayout->addLayout(hostProfileBtnLayout);
+    updateHostProfileAddEnabled();
+    //
     REFRESH_ACTIVE_ROUTING(WaslaGui::dataStore->active_routing, WaslaGui::dataStore->routing.get())
 
     ADD_ASTERISK(this)
@@ -133,6 +174,8 @@ void DialogManageRoutes::UpdateDisplayRouting(WaslaGui::Routing *conf, bool qv) 
     directIPTxt->setPlainText(conf->direct_ip);
     proxyIPTxt->setPlainText(conf->proxy_ip);
     //
+    refreshHostProfileTable(conf->host_profile_routes);
+    //
     CACHE.custom_route = conf->custom;
     ui->def_outbound->setCurrentText(conf->def_outbound);
     //
@@ -160,6 +203,7 @@ void DialogManageRoutes::SaveDisplayRouting(WaslaGui::Routing *conf) {
     conf->block_domain = blockDomainTxt->toPlainText();
     conf->def_outbound = ui->def_outbound->currentText();
     conf->custom = CACHE.custom_route;
+    conf->host_profile_routes = serializeHostProfileTable();
     //
     conf->sniffing_mode = ui->sniffing_mode->currentIndex();
     conf->domain_strategy = ui->domainStrategyCombo->currentText();
@@ -172,6 +216,83 @@ void DialogManageRoutes::SaveDisplayRouting(WaslaGui::Routing *conf) {
     conf->direct_dns = ui->direct_dns->currentText();
     conf->direct_dns_strategy = ui->direct_dns_strategy->currentText();
     conf->dns_final_out = ui->dns_final_out->currentText();
+}
+
+// Host -> Profile routing table (Phase B)
+
+QList<std::shared_ptr<WaslaGui::ProxyEntity>> DialogManageRoutes::eligibleHostRouteProfiles() const {
+    QList<std::shared_ptr<WaslaGui::ProxyEntity>> out;
+    for (const auto &[id, ent]: WaslaGui::profileManager->profiles) {
+        if (ent == nullptr) continue;
+        if (ent->gid != WaslaGui::dataStore->current_group) continue;
+        if (ent->type == "chain") continue; // v1: chains are not route targets
+        out += ent;
+    }
+    std::sort(out.begin(), out.end(), [](const auto &a, const auto &b) { return a->id < b->id; });
+    return out;
+}
+
+QComboBox *DialogManageRoutes::createHostProfileCombo(int selectedProfileId) {
+    auto *combo = new QComboBox(this);
+    for (const auto &ent: eligibleHostRouteProfiles()) {
+        combo->addItem(ent->bean ? ent->bean->DisplayName() : QString::number(ent->id), ent->id);
+    }
+    auto idx = combo->findData(selectedProfileId);
+    if (idx < 0 && selectedProfileId >= 0) {
+        // Deleted profile, or a profile from another group: keep the row
+        // visible and removable instead of silently dropping it.
+        // ConfigBuilder skips such rows.
+        combo->addItem(tr("Unknown profile (id %1)").arg(selectedProfileId), selectedProfileId);
+        idx = combo->count() - 1;
+    }
+    if (idx >= 0) combo->setCurrentIndex(idx);
+    return combo;
+}
+
+void DialogManageRoutes::addHostProfileRow(const QString &pattern, int profileId) {
+    auto row = hostProfileTable->rowCount();
+    hostProfileTable->insertRow(row);
+    hostProfileTable->setItem(row, 0, new QTableWidgetItem(pattern));
+    hostProfileTable->setCellWidget(row, 1, createHostProfileCombo(profileId));
+}
+
+void DialogManageRoutes::refreshHostProfileTable(const QString &json) {
+    hostProfileTable->setRowCount(0);
+    auto doc = QJsonDocument::fromJson(json.toUtf8());
+    if (!doc.isArray()) return; // malformed JSON: treat as empty
+    for (const auto &rowValue: doc.array()) {
+        if (!rowValue.isObject()) continue;
+        auto row = rowValue.toObject();
+        auto pattern = row["pattern"].toString().trimmed();
+        if (pattern.isEmpty()) continue;
+        if (!row["profile_id"].isDouble()) continue; // profile_id must be a JSON number
+        addHostProfileRow(pattern, row["profile_id"].toInt());
+    }
+}
+
+QString DialogManageRoutes::serializeHostProfileTable() const {
+    QJsonArray arr;
+    for (auto row = 0; row < hostProfileTable->rowCount(); row++) {
+        auto *patternItem = hostProfileTable->item(row, 0);
+        if (patternItem == nullptr) continue;
+        auto pattern = patternItem->text().trimmed();
+        if (pattern.isEmpty()) continue;
+        auto *combo = qobject_cast<QComboBox *>(hostProfileTable->cellWidget(row, 1));
+        if (combo == nullptr) continue;
+        auto profileId = combo->currentData(Qt::UserRole).toInt();
+        if (profileId < 0) continue;
+        // NOTE: profile_id is stored as a JSON NUMBER, not a string:
+        // ConfigBuilder treats a string profile_id as malformed and
+        // skips the row.
+        arr += QJsonObject{{"pattern", pattern}, {"profile_id", profileId}};
+    }
+    return QString::fromUtf8(QJsonDocument(arr).toJson(QJsonDocument::Compact));
+}
+
+void DialogManageRoutes::updateHostProfileAddEnabled() {
+    auto hasEligible = !eligibleHostRouteProfiles().isEmpty();
+    hostProfileAddBtn->setEnabled(hasEligible);
+    hostProfileAddBtn->setToolTip(hasEligible ? "" : tr("No non-chain profiles in this group"));
 }
 
 void DialogManageRoutes::on_load_save_clicked() {

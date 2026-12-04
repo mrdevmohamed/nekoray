@@ -1451,6 +1451,44 @@ class RepositoryIntegrityTests(unittest.TestCase):
                 "every dns rule must point at a dns server in the config",
             )
 
+    def test_host_profile_routes_gui(self) -> None:
+        # Phase B: the Routing Settings dialog shows the Host -> Profile
+        # table and round-trips it through the storage field.
+        dialog = (ROOT / "ui" / "dialog_manage_routes.cpp").read_text(
+            encoding="utf-8"
+        )
+        header = (ROOT / "ui" / "dialog_manage_routes.h").read_text(
+            encoding="utf-8"
+        )
+        ui = (ROOT / "ui" / "dialog_manage_routes.ui").read_text(
+            encoding="utf-8"
+        )
+        # A QTableWidget with Pattern | Profile columns, plus Add /
+        # Remove buttons, built in code into a .ui layout placeholder.
+        self.assertIn("QTableWidget *hostProfileTable;", header)
+        self.assertIn('hostProfileLayout', ui)
+        self.assertIn('setHorizontalHeaderLabels({tr("Pattern"), tr("Profile")})', dialog)
+        self.assertIn('hostProfileAddBtn', dialog)
+        self.assertIn('hostProfileRemoveBtn', dialog)
+        # Picker: current-group profiles only, chains excluded, display
+        # name via DisplayName(), id in the item data (Qt::UserRole).
+        self.assertIn("dataStore->current_group", dialog)
+        self.assertIn('ent->type == "chain"', dialog)
+        self.assertIn("ent->bean->DisplayName()", dialog)
+        self.assertIn("combo->currentData(Qt::UserRole)", dialog)
+        # A stored row whose profile is gone stays visible as a
+        # placeholder so it can be removed.
+        self.assertIn('"Unknown profile (id %1)"', dialog)
+        # Wired into UpdateDisplayRouting / SaveDisplayRouting, and
+        # profile_id is serialized as a JSON NUMBER (a string is
+        # treated as malformed and skipped by ConfigBuilder).
+        self.assertIn("refreshHostProfileTable(conf->host_profile_routes);", dialog)
+        self.assertIn("conf->host_profile_routes = serializeHostProfileTable();", dialog)
+        self.assertIn('{"pattern", pattern}, {"profile_id", profileId}', dialog)
+        # DisplayRouting gains the rule count line.
+        gui = (ROOT / "main" / "WaslaGui.cpp").read_text(encoding="utf-8")
+        self.assertIn("[Host → Profile] %9 rules", gui)
+
     def test_query_stats_returns_reset_delta(self) -> None:
         # Regression test (fix/traffic-stats-reset): the GUI's
         # TrafficLooper::update_stats adds the returned value to its
