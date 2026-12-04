@@ -233,6 +233,31 @@ class RepositoryIntegrityTests(unittest.TestCase):
             "set the marker, and persist it",
         )
 
+    def test_query_stats_returns_reset_delta(self) -> None:
+        # Regression test (fix/traffic-stats-reset): the GUI's
+        # TrafficLooper::update_stats adds the returned value to its
+        # running total every tick, so it needs a per-interval DELTA.
+        # sing-box's v2rayapi QueryStats returns the CUMULATIVE counter
+        # unless Reset_ is set (then it Swap(0)s and returns the delta
+        # since the last read). Without the reset, totals inflated
+        # roughly quadratically with uptime (7.07 GiB up / 16.55 GiB
+        # down after a morning of ordinary browsing).
+        grpc_box = (ROOT / "go" / "cmd" / "wasla_core" / "grpc_box.go").read_text(
+            encoding="utf-8"
+        )
+        request = re.search(
+            r"(?ms)v2rayapi\.QueryStatsRequest\{(.*?)\}\)",
+            grpc_box,
+        )
+        self.assertIsNotNone(
+            request, "grpc_box.go must call v2rayapi QueryStats"
+        )
+        self.assertIn(
+            "Reset_: true",
+            request.group(1),
+            "QueryStats must reset the counter so the GUI gets a delta",
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

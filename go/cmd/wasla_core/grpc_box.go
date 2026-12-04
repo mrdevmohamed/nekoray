@@ -139,6 +139,12 @@ func (s *server) QueryStats(ctx context.Context, in *gen.QueryStatsReq) (out *ge
 		name := fmt.Sprintf("outbound>>>%s>>>traffic>>>%s", in.Tag, in.Direct)
 		resp, err := instanceStats.QueryStats(ctx, &v2rayapi.QueryStatsRequest{
 			Patterns: []string{name},
+			// Reset the counter after reading: the GUI accumulates the
+			// returned value into its running total every tick
+			// (TrafficLooper::update_stats), so it needs a per-interval
+			// delta, not the cumulative total since core start. Without
+			// this, totals inflate roughly quadratically with uptime.
+			Reset_: true,
 		})
 		if err == nil {
 			for _, stat := range resp.Stat {
