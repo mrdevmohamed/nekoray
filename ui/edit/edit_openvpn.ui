@@ -1,0 +1,1062 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ui version="4.0">
+ <class>EditOpenVPN</class>
+ <widget class="QWidget" name="EditOpenVPN">
+  <property name="geometry">
+   <rect>
+    <x>0</x>
+    <y>0</y>
+    <width>400</width>
+    <height>300</height>
+   </rect>
+  </property>
+  <property name="windowTitle">
+   <string notr="true"/>
+  </property>
+  <layout class="QVBoxLayout" name="mainLayout">
+   <property name="spacing">
+    <number>4</number>
+   </property>
+   <item>
+    <widget class="QToolButton" name="server_section_toggle">
+     <property name="font">
+      <font>
+       <bold>true</bold>
+      </font>
+     </property>
+     <property name="text">
+      <string>Server</string>
+     </property>
+     <property name="checkable">
+      <bool>true</bool>
+     </property>
+     <property name="checked">
+      <bool>true</bool>
+     </property>
+     <property name="toolButtonStyle">
+      <enum>Qt::ToolButtonTextBesideIcon</enum>
+     </property>
+     <property name="arrowType">
+      <enum>Qt::DownArrow</enum>
+     </property>
+     <property name="autoRaise">
+      <bool>true</bool>
+     </property>
+    </widget>
+   </item>
+   <item>
+    <widget class="QWidget" name="server_section" native="true">
+     <layout class="QGridLayout" name="server_grid">
+      <property name="horizontalSpacing">
+       <number>8</number>
+      </property>
+      <property name="verticalSpacing">
+       <number>4</number>
+      </property>
+      <item row="0" column="0">
+       <widget class="QLabel" name="network_l">
+        <property name="text">
+         <string>Protocol</string>
+        </property>
+       </widget>
+      </item>
+      <item row="0" column="1">
+       <widget class="QCheckBox" name="remote_random">
+        <property name="text">
+         <string>Try remotes in random order</string>
+        </property>
+       </widget>
+      </item>
+      <item row="1" column="0" colspan="2">
+       <widget class="QComboBox" name="network">
+        <item>
+         <property name="text">
+          <string>udp</string>
+         </property>
+        </item>
+        <item>
+         <property name="text">
+          <string>udp4</string>
+         </property>
+        </item>
+        <item>
+         <property name="text">
+          <string>udp6</string>
+         </property>
+        </item>
+        <item>
+         <property name="text">
+          <string>tcp</string>
+         </property>
+        </item>
+        <item>
+         <property name="text">
+          <string>tcp4</string>
+         </property>
+        </item>
+        <item>
+         <property name="text">
+          <string>tcp6</string>
+         </property>
+        </item>
+       </widget>
+      </item>
+      <item row="2" column="0" colspan="2">
+       <widget class="QLabel" name="extra_remotes_l">
+        <property name="text">
+         <string>Extra remotes (one "host port [proto]" per line)</string>
+        </property>
+       </widget>
+      </item>
+      <item row="3" column="0" colspan="2">
+       <widget class="QPlainTextEdit" name="extra_remotes">
+        <property name="placeholderText">
+         <string>e.g. vpn2.example.com 1194 udp</string>
+        </property>
+        <property name="minimumSize">
+         <size>
+          <width>0</width>
+          <height>48</height>
+         </size>
+        </property>
+        <property name="maximumSize">
+         <size>
+          <width>16777215</width>
+          <height>72</height>
+         </size>
+        </property>
+       </widget>
+      </item>
+      <item row="4" column="0" colspan="2">
+       <widget class="QLabel" name="server_note">
+        <property name="minimumHeight">
+         <number>36</number>
+        </property>
+        <property name="wordWrap">
+         <bool>true</bool>
+        </property>
+        <property name="text">
+         <string>The server address and port above are the first remote. TLS mode only in this version.</string>
+        </property>
+       </widget>
+      </item>
+     </layout>
+    </widget>
+   </item>
+   <item>
+    <widget class="QToolButton" name="auth_section_toggle">
+     <property name="font">
+      <font>
+       <bold>true</bold>
+      </font>
+     </property>
+     <property name="text">
+      <string>Authentication</string>
+     </property>
+     <property name="checkable">
+      <bool>true</bool>
+     </property>
+     <property name="checked">
+      <bool>true</bool>
+     </property>
+     <property name="toolButtonStyle">
+      <enum>Qt::ToolButtonTextBesideIcon</enum>
+     </property>
+     <property name="arrowType">
+      <enum>Qt::DownArrow</enum>
+     </property>
+     <property name="autoRaise">
+      <bool>true</bool>
+     </property>
+    </widget>
+   </item>
+   <item>
+    <widget class="QWidget" name="auth_section" native="true">
+     <layout class="QGridLayout" name="auth_grid">
+      <property name="horizontalSpacing">
+       <number>8</number>
+      </property>
+      <property name="verticalSpacing">
+       <number>4</number>
+      </property>
+      <item row="0" column="0" colspan="2">
+       <widget class="QCheckBox" name="auth_user_pass">
+        <property name="text">
+         <string>Server requires username/password (auth-user-pass)</string>
+        </property>
+       </widget>
+      </item>
+      <item row="1" column="0" colspan="2">
+       <widget class="QWidget" name="auth_fields" native="true">
+        <layout class="QGridLayout" name="auth_fields_grid">
+         <property name="horizontalSpacing">
+          <number>8</number>
+         </property>
+         <property name="verticalSpacing">
+          <number>4</number>
+         </property>
+         <property name="leftMargin">
+          <number>0</number>
+         </property>
+         <property name="topMargin">
+          <number>0</number>
+         </property>
+         <property name="rightMargin">
+          <number>0</number>
+         </property>
+         <property name="bottomMargin">
+          <number>0</number>
+         </property>
+         <item row="0" column="0">
+          <widget class="QLabel" name="username_l">
+           <property name="text">
+            <string>Username</string>
+           </property>
+          </widget>
+         </item>
+         <item row="0" column="1">
+          <widget class="QLabel" name="password_l">
+           <property name="text">
+            <string>Password</string>
+           </property>
+          </widget>
+         </item>
+         <item row="1" column="0">
+          <widget class="MyLineEdit" name="username"/>
+         </item>
+         <item row="1" column="1">
+          <widget class="MyLineEdit" name="password">
+           <property name="echoMode">
+            <enum>QLineEdit::Password</enum>
+           </property>
+          </widget>
+         </item>
+        </layout>
+       </widget>
+      </item>
+      <item row="2" column="0" colspan="2">
+       <widget class="QLabel" name="auth_empty_note">
+        <property name="minimumHeight">
+         <number>52</number>
+        </property>
+        <property name="wordWrap">
+         <bool>true</bool>
+        </property>
+        <property name="text">
+         <string>Auth is required but the username or password is empty — fill them in, or the server will reject the connection. The .ovpn file never carries them, so an imported profile starts empty here.</string>
+        </property>
+       </widget>
+      </item>
+     </layout>
+    </widget>
+   </item>
+   <item>
+    <widget class="QToolButton" name="tls_section_toggle">
+     <property name="font">
+      <font>
+       <bold>true</bold>
+      </font>
+     </property>
+     <property name="text">
+      <string>TLS &amp; keys</string>
+     </property>
+     <property name="checkable">
+      <bool>true</bool>
+     </property>
+     <property name="checked">
+      <bool>true</bool>
+     </property>
+     <property name="toolButtonStyle">
+      <enum>Qt::ToolButtonTextBesideIcon</enum>
+     </property>
+     <property name="arrowType">
+      <enum>Qt::DownArrow</enum>
+     </property>
+     <property name="autoRaise">
+      <bool>true</bool>
+     </property>
+    </widget>
+   </item>
+   <item>
+    <widget class="QWidget" name="tls_section" native="true">
+     <layout class="QVBoxLayout" name="tls_layout">
+      <property name="spacing">
+       <number>4</number>
+      </property>
+      <item>
+       <widget class="QLabel" name="material_note">
+        <property name="text">
+         <string>Pasted text wins over the file path when both are set.</string>
+        </property>
+       </widget>
+      </item>
+      <item>
+       <widget class="QLabel" name="material_note2">
+        <property name="text">
+         <string>The file path is stored, never read into the profile.</string>
+        </property>
+       </widget>
+      </item>
+      <item>
+       <widget class="QLabel" name="ca_l">
+        <property name="text">
+         <string>CA certificate</string>
+        </property>
+       </widget>
+      </item>
+      <item>
+       <widget class="QComboBox" name="ca_mode">
+        <item>
+         <property name="text">
+          <string>Pasted text</string>
+         </property>
+        </item>
+        <item>
+         <property name="text">
+          <string>File path</string>
+         </property>
+        </item>
+       </widget>
+      </item>
+      <item>
+       <widget class="QPlainTextEdit" name="ca_text">
+        <property name="placeholderText">
+         <string>-----BEGIN CERTIFICATE----- ...</string>
+        </property>
+        <property name="minimumSize">
+         <size>
+          <width>0</width>
+          <height>64</height>
+         </size>
+        </property>
+       </widget>
+      </item>
+      <item>
+       <widget class="QWidget" name="ca_path_row" native="true">
+        <layout class="QHBoxLayout" name="ca_path_layout">
+         <property name="spacing">
+          <number>6</number>
+         </property>
+         <property name="leftMargin">
+          <number>0</number>
+         </property>
+         <property name="topMargin">
+          <number>0</number>
+         </property>
+         <property name="rightMargin">
+          <number>0</number>
+         </property>
+         <property name="bottomMargin">
+          <number>0</number>
+         </property>
+         <item>
+          <widget class="MyLineEdit" name="ca_path">
+           <property name="placeholderText">
+            <string>Path to the CA certificate file</string>
+           </property>
+          </widget>
+         </item>
+         <item>
+          <widget class="QPushButton" name="ca_path_browse">
+           <property name="text">
+            <string>Browse...</string>
+           </property>
+          </widget>
+         </item>
+        </layout>
+       </widget>
+      </item>
+      <item>
+       <widget class="QLabel" name="cert_l">
+        <property name="text">
+         <string>Client certificate</string>
+        </property>
+       </widget>
+      </item>
+      <item>
+       <widget class="QComboBox" name="cert_mode">
+        <item>
+         <property name="text">
+          <string>Pasted text</string>
+         </property>
+        </item>
+        <item>
+         <property name="text">
+          <string>File path</string>
+         </property>
+        </item>
+       </widget>
+      </item>
+      <item>
+       <widget class="QPlainTextEdit" name="cert_text">
+        <property name="placeholderText">
+         <string>-----BEGIN CERTIFICATE----- ...</string>
+        </property>
+        <property name="minimumSize">
+         <size>
+          <width>0</width>
+          <height>64</height>
+         </size>
+        </property>
+       </widget>
+      </item>
+      <item>
+       <widget class="QWidget" name="cert_path_row" native="true">
+        <layout class="QHBoxLayout" name="cert_path_layout">
+         <property name="spacing">
+          <number>6</number>
+         </property>
+         <property name="leftMargin">
+          <number>0</number>
+         </property>
+         <property name="topMargin">
+          <number>0</number>
+         </property>
+         <property name="rightMargin">
+          <number>0</number>
+         </property>
+         <property name="bottomMargin">
+          <number>0</number>
+         </property>
+         <item>
+          <widget class="MyLineEdit" name="cert_path">
+           <property name="placeholderText">
+            <string>Path to the client certificate file</string>
+           </property>
+          </widget>
+         </item>
+         <item>
+          <widget class="QPushButton" name="cert_path_browse">
+           <property name="text">
+            <string>Browse...</string>
+           </property>
+          </widget>
+         </item>
+        </layout>
+       </widget>
+      </item>
+      <item>
+       <widget class="QLabel" name="key_l">
+        <property name="text">
+         <string>Client key</string>
+        </property>
+       </widget>
+      </item>
+      <item>
+       <widget class="QComboBox" name="key_mode">
+        <item>
+         <property name="text">
+          <string>Pasted text</string>
+         </property>
+        </item>
+        <item>
+         <property name="text">
+          <string>File path</string>
+         </property>
+        </item>
+       </widget>
+      </item>
+      <item>
+       <widget class="QPlainTextEdit" name="key_text">
+        <property name="placeholderText">
+         <string>-----BEGIN PRIVATE KEY----- ...</string>
+        </property>
+        <property name="minimumSize">
+         <size>
+          <width>0</width>
+          <height>64</height>
+         </size>
+        </property>
+       </widget>
+      </item>
+      <item>
+       <widget class="QWidget" name="key_path_row" native="true">
+        <layout class="QHBoxLayout" name="key_path_layout">
+         <property name="spacing">
+          <number>6</number>
+         </property>
+         <property name="leftMargin">
+          <number>0</number>
+         </property>
+         <property name="topMargin">
+          <number>0</number>
+         </property>
+         <property name="rightMargin">
+          <number>0</number>
+         </property>
+         <property name="bottomMargin">
+          <number>0</number>
+         </property>
+         <item>
+          <widget class="MyLineEdit" name="key_path">
+           <property name="placeholderText">
+            <string>Path to the client key file</string>
+           </property>
+          </widget>
+         </item>
+         <item>
+          <widget class="QPushButton" name="key_path_browse">
+           <property name="text">
+            <string>Browse...</string>
+           </property>
+          </widget>
+         </item>
+        </layout>
+       </widget>
+      </item>
+      <item>
+       <widget class="QLabel" name="tls_wrap_type_l">
+        <property name="text">
+         <string>Control-channel wrap (tls-auth / tls-crypt)</string>
+        </property>
+       </widget>
+      </item>
+      <item>
+       <widget class="QComboBox" name="tls_wrap_type">
+        <item>
+         <property name="text">
+          <string>None</string>
+         </property>
+        </item>
+        <item>
+         <property name="text">
+          <string>tls-auth</string>
+         </property>
+        </item>
+        <item>
+         <property name="text">
+          <string>tls-crypt</string>
+         </property>
+        </item>
+        <item>
+         <property name="text">
+          <string>tls-crypt-v2</string>
+         </property>
+        </item>
+       </widget>
+      </item>
+      <item>
+       <widget class="QWidget" name="tls_wrap_group" native="true">
+        <layout class="QVBoxLayout" name="tls_wrap_layout">
+         <property name="spacing">
+          <number>4</number>
+         </property>
+         <property name="leftMargin">
+          <number>0</number>
+         </property>
+         <property name="topMargin">
+          <number>0</number>
+         </property>
+         <property name="rightMargin">
+          <number>0</number>
+         </property>
+         <property name="bottomMargin">
+          <number>0</number>
+         </property>
+         <item>
+          <widget class="QComboBox" name="tls_wrap_mode">
+           <item>
+            <property name="text">
+             <string>Pasted text</string>
+            </property>
+           </item>
+           <item>
+            <property name="text">
+             <string>File path</string>
+            </property>
+           </item>
+          </widget>
+         </item>
+         <item>
+          <widget class="QPlainTextEdit" name="tls_wrap_key">
+           <property name="placeholderText">
+            <string>-----BEGIN OpenVPN Static key V1----- ...</string>
+           </property>
+           <property name="minimumSize">
+            <size>
+             <width>0</width>
+             <height>64</height>
+            </size>
+           </property>
+          </widget>
+         </item>
+         <item>
+          <widget class="QWidget" name="tls_wrap_key_path_row" native="true">
+           <layout class="QHBoxLayout" name="tls_wrap_key_path_layout">
+            <property name="spacing">
+             <number>6</number>
+            </property>
+            <property name="leftMargin">
+             <number>0</number>
+            </property>
+            <property name="topMargin">
+             <number>0</number>
+            </property>
+            <property name="rightMargin">
+             <number>0</number>
+            </property>
+            <property name="bottomMargin">
+             <number>0</number>
+            </property>
+            <item>
+             <widget class="MyLineEdit" name="tls_wrap_key_path">
+              <property name="placeholderText">
+               <string>Path to the tls-auth / tls-crypt key file</string>
+              </property>
+             </widget>
+            </item>
+            <item>
+             <widget class="QPushButton" name="tls_wrap_key_path_browse">
+              <property name="text">
+               <string>Browse...</string>
+              </property>
+             </widget>
+            </item>
+           </layout>
+          </widget>
+         </item>
+         <item>
+          <widget class="QWidget" name="tls_wrap_direction_row" native="true">
+           <layout class="QGridLayout" name="tls_wrap_direction_grid">
+            <property name="horizontalSpacing">
+             <number>8</number>
+            </property>
+            <property name="verticalSpacing">
+             <number>4</number>
+            </property>
+            <property name="leftMargin">
+             <number>0</number>
+            </property>
+            <property name="topMargin">
+             <number>0</number>
+            </property>
+            <property name="rightMargin">
+             <number>0</number>
+            </property>
+            <property name="bottomMargin">
+             <number>0</number>
+            </property>
+            <item row="0" column="0">
+             <widget class="QLabel" name="tls_wrap_direction_l">
+              <property name="text">
+               <string>Key direction (tls-auth only)</string>
+              </property>
+             </widget>
+            </item>
+            <item row="1" column="0">
+             <widget class="QComboBox" name="tls_wrap_direction">
+              <item>
+               <property name="text">
+                <string>Default</string>
+               </property>
+              </item>
+              <item>
+               <property name="text">
+                <string>server</string>
+               </property>
+              </item>
+              <item>
+               <property name="text">
+                <string>client</string>
+               </property>
+              </item>
+             </widget>
+            </item>
+           </layout>
+          </widget>
+         </item>
+        </layout>
+       </widget>
+      </item>
+      <item>
+       <widget class="QLabel" name="tls_server_name_l">
+        <property name="text">
+         <string>Verify server name (verify-x509-name)</string>
+        </property>
+       </widget>
+      </item>
+      <item>
+       <widget class="MyLineEdit" name="tls_server_name">
+        <property name="placeholderText">
+         <string>Defaults to the server host</string>
+        </property>
+       </widget>
+      </item>
+      <item>
+       <widget class="QLabel" name="tls_remote_cert_l">
+        <property name="text">
+         <string>Remote cert type (remote-cert-tls)</string>
+        </property>
+       </widget>
+      </item>
+      <item>
+       <widget class="QComboBox" name="tls_remote_cert">
+        <item>
+         <property name="text">
+          <string>Default (server)</string>
+         </property>
+        </item>
+        <item>
+         <property name="text">
+          <string>server</string>
+         </property>
+        </item>
+        <item>
+         <property name="text">
+          <string>client</string>
+         </property>
+        </item>
+        <item>
+         <property name="text">
+          <string>none</string>
+         </property>
+        </item>
+       </widget>
+      </item>
+      <item>
+       <widget class="QLabel" name="tls_remote_cert_eku_l">
+        <property name="text">
+         <string>Remote cert EKU (remote-cert-eku)</string>
+        </property>
+       </widget>
+      </item>
+      <item>
+       <widget class="MyLineEdit" name="tls_remote_cert_eku">
+        <property name="placeholderText">
+         <string>e.g. 1.3.6.1.5.5.7.3.1</string>
+        </property>
+       </widget>
+      </item>
+     </layout>
+    </widget>
+   </item>
+   <item>
+    <widget class="QToolButton" name="options_section_toggle">
+     <property name="font">
+      <font>
+       <bold>true</bold>
+      </font>
+     </property>
+     <property name="text">
+      <string>Options</string>
+     </property>
+     <property name="checkable">
+      <bool>true</bool>
+     </property>
+     <property name="checked">
+      <bool>false</bool>
+     </property>
+     <property name="toolButtonStyle">
+      <enum>Qt::ToolButtonTextBesideIcon</enum>
+     </property>
+     <property name="arrowType">
+      <enum>Qt::RightArrow</enum>
+     </property>
+     <property name="autoRaise">
+      <bool>true</bool>
+     </property>
+    </widget>
+   </item>
+   <item>
+    <widget class="QWidget" name="options_section" native="true">
+     <property name="visible">
+      <bool>false</bool>
+     </property>
+     <layout class="QGridLayout" name="options_grid">
+      <property name="horizontalSpacing">
+       <number>8</number>
+      </property>
+      <property name="verticalSpacing">
+       <number>4</number>
+      </property>
+      <item row="0" column="0">
+       <widget class="QLabel" name="data_ciphers_l">
+        <property name="text">
+         <string>Data ciphers</string>
+        </property>
+       </widget>
+      </item>
+      <item row="0" column="1">
+       <widget class="QLabel" name="data_ciphers_fallback_l">
+        <property name="text">
+         <string>Data ciphers fallback</string>
+        </property>
+       </widget>
+      </item>
+      <item row="1" column="0">
+       <widget class="MyLineEdit" name="data_ciphers">
+        <property name="placeholderText">
+         <string>Comma-separated, e.g. AES-256-GCM</string>
+        </property>
+       </widget>
+      </item>
+      <item row="1" column="1">
+       <widget class="MyLineEdit" name="data_ciphers_fallback">
+        <property name="placeholderText">
+         <string>e.g. AES-128-CBC</string>
+        </property>
+       </widget>
+      </item>
+      <item row="2" column="0">
+       <widget class="QLabel" name="auth_l">
+        <property name="text">
+         <string>Auth digest</string>
+        </property>
+       </widget>
+      </item>
+      <item row="2" column="1">
+       <widget class="QLabel" name="topology_l">
+        <property name="text">
+         <string>Topology</string>
+        </property>
+       </widget>
+      </item>
+      <item row="3" column="0">
+       <widget class="MyLineEdit" name="auth">
+        <property name="placeholderText">
+         <string>e.g. SHA256</string>
+        </property>
+       </widget>
+      </item>
+      <item row="3" column="1">
+       <widget class="QComboBox" name="topology">
+        <item>
+         <property name="text">
+          <string notr="true"/>
+         </property>
+        </item>
+        <item>
+         <property name="text">
+          <string>net30</string>
+         </property>
+        </item>
+        <item>
+         <property name="text">
+          <string>p2p</string>
+         </property>
+        </item>
+        <item>
+         <property name="text">
+          <string>subnet</string>
+         </property>
+        </item>
+       </widget>
+      </item>
+      <item row="4" column="0">
+       <widget class="QLabel" name="compression_l">
+        <property name="text">
+         <string>Compression (compress)</string>
+        </property>
+       </widget>
+      </item>
+      <item row="4" column="1">
+       <widget class="QLabel" name="compression_lzo_l">
+        <property name="text">
+         <string>Compression LZO (comp-lzo)</string>
+        </property>
+       </widget>
+      </item>
+      <item row="5" column="0">
+       <widget class="QComboBox" name="compression">
+        <property name="editable">
+         <bool>true</bool>
+        </property>
+        <item>
+         <property name="text">
+          <string notr="true"/>
+         </property>
+        </item>
+        <item>
+         <property name="text">
+          <string>none</string>
+         </property>
+        </item>
+        <item>
+         <property name="text">
+          <string>no</string>
+         </property>
+        </item>
+        <item>
+         <property name="text">
+          <string>lz4</string>
+         </property>
+        </item>
+        <item>
+         <property name="text">
+          <string>lz4-v2</string>
+         </property>
+        </item>
+        <item>
+         <property name="text">
+          <string>stub</string>
+         </property>
+        </item>
+        <item>
+         <property name="text">
+          <string>stub-v2</string>
+         </property>
+        </item>
+        <item>
+         <property name="text">
+          <string>disabled</string>
+         </property>
+        </item>
+        <item>
+         <property name="text">
+          <string>off</string>
+         </property>
+        </item>
+       </widget>
+      </item>
+      <item row="5" column="1">
+       <widget class="QComboBox" name="compression_lzo">
+        <property name="editable">
+         <bool>true</bool>
+        </property>
+        <item>
+         <property name="text">
+          <string notr="true"/>
+         </property>
+        </item>
+        <item>
+         <property name="text">
+          <string>no</string>
+         </property>
+        </item>
+        <item>
+         <property name="text">
+          <string>yes</string>
+         </property>
+        </item>
+        <item>
+         <property name="text">
+          <string>adaptive</string>
+         </property>
+        </item>
+        <item>
+         <property name="text">
+          <string>asym</string>
+         </property>
+        </item>
+       </widget>
+      </item>
+      <item row="6" column="0">
+       <widget class="QLabel" name="mtu_l">
+        <property name="text">
+         <string>MTU (tun-mtu, 0 = default)</string>
+        </property>
+       </widget>
+      </item>
+      <item row="6" column="1">
+       <widget class="QLabel" name="mss_fix_l">
+        <property name="text">
+         <string>MSS fix (0 = default)</string>
+        </property>
+       </widget>
+      </item>
+      <item row="7" column="0">
+       <widget class="QSpinBox" name="mtu">
+        <property name="maximum">
+         <number>65535</number>
+        </property>
+       </widget>
+      </item>
+      <item row="7" column="1">
+       <widget class="QSpinBox" name="mss_fix">
+        <property name="maximum">
+         <number>65535</number>
+        </property>
+       </widget>
+      </item>
+      <item row="8" column="0">
+       <widget class="QLabel" name="fragment_l">
+        <property name="text">
+         <string>Fragment (0 = default)</string>
+        </property>
+       </widget>
+      </item>
+      <item row="8" column="1">
+       <widget class="QLabel" name="explicit_exit_notify_l">
+        <property name="text">
+         <string>Explicit exit notify (0 = off)</string>
+        </property>
+       </widget>
+      </item>
+      <item row="9" column="0">
+       <widget class="QSpinBox" name="fragment">
+        <property name="maximum">
+         <number>65535</number>
+        </property>
+       </widget>
+      </item>
+      <item row="9" column="1">
+       <widget class="QSpinBox" name="explicit_exit_notify">
+        <property name="maximum">
+         <number>3</number>
+        </property>
+       </widget>
+      </item>
+      <item row="10" column="0">
+       <widget class="QLabel" name="route_metric_l">
+        <property name="text">
+         <string>Route metric (0 = default)</string>
+        </property>
+       </widget>
+      </item>
+      <item row="11" column="0">
+       <widget class="QSpinBox" name="route_metric">
+        <property name="maximum">
+         <number>65535</number>
+        </property>
+       </widget>
+      </item>
+      <item row="12" column="0" colspan="2">
+       <widget class="QCheckBox" name="redirect_gateway">
+        <property name="text">
+         <string>Redirect all traffic through the VPN (redirect-gateway)</string>
+        </property>
+       </widget>
+      </item>
+      <item row="13" column="0" colspan="2">
+       <widget class="MyLineEdit" name="redirect_gateway_flags">
+        <property name="placeholderText">
+         <string>Flags, comma-separated, e.g. def1, bypass-local</string>
+        </property>
+       </widget>
+      </item>
+      <item row="14" column="0">
+       <widget class="QCheckBox" name="redirect_private">
+        <property name="text">
+         <string>Redirect private networks</string>
+        </property>
+       </widget>
+      </item>
+      <item row="14" column="1">
+       <widget class="QCheckBox" name="route_no_pull">
+        <property name="text">
+         <string>Ignore pushed routes</string>
+        </property>
+       </widget>
+      </item>
+      <item row="15" column="0">
+       <widget class="QCheckBox" name="block_ipv6">
+        <property name="text">
+         <string>Block IPv6 (block-ipv6)</string>
+        </property>
+       </widget>
+      </item>
+     </layout>
+    </widget>
+   </item>
+  </layout>
+ </widget>
+ <customwidgets>
+  <customwidget>
+   <class>MyLineEdit</class>
+   <extends>QLineEdit</extends>
+   <header>ui/widget/MyLineEdit.h</header>
+  </customwidget>
+ </customwidgets>
+ <resources/>
+ <connections/>
+</ui>

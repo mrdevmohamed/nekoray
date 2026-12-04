@@ -1726,8 +1726,8 @@ class RepositoryIntegrityTests(unittest.TestCase):
     def test_openvpn_bean_registered(self) -> None:
         # Phase A (OpenVPN core): the bean must be reachable from every
         # wiring point, or the type silently becomes an invalid bean.
-        # NOTE: the editor dialog (LOAD_TYPE("openvpn") + EditOpenVPN)
-        # is Phase B's job and is NOT asserted here.
+        # The editor dialog wiring is asserted in
+        # test_openvpn_editor_dialog (Phase B).
         database = (ROOT / "db" / "Database.cpp").read_text(encoding="utf-8")
         self.assertIn('type == "openvpn"', database)
         self.assertIn("new WaslaGui_fmt::OpenVPNBean()", database)
@@ -1747,6 +1747,171 @@ class RepositoryIntegrityTests(unittest.TestCase):
         self.assertIn('"network", &network', bean)
         self.assertIn('"ca_text", &ca_text', bean)
         self.assertIn('"tls_wrap_type", &tls_wrap_type', bean)
+
+    def test_openvpn_editor_dialog(self) -> None:
+        # Phase B (OpenVPN editor): the profile opens in its own
+        # editor (PR #30 SSH-editor style: two-column compact layout,
+        # collapsible sections, only relevant fields shown), the type
+        # is offered when creating a profile, and onStart/onEnd map
+        # every bean field — so an imported profile round-trips
+        # through the editor unchanged.
+        for name in (
+            "edit_openvpn.h",
+            "edit_openvpn.cpp",
+            "edit_openvpn.ui",
+        ):
+            self.assertTrue(
+                (ROOT / "ui" / "edit" / name).is_file(), f"ui/edit/{name} must exist"
+            )
+        self.assertIn("ui/edit/edit_openvpn.h", self.cmake)
+        self.assertIn("ui/edit/edit_openvpn.cpp", self.cmake)
+        self.assertIn("ui/edit/edit_openvpn.ui", self.cmake)
+
+        dialog = (ROOT / "ui" / "edit" / "dialog_edit_profile.cpp").read_text(
+            encoding="utf-8"
+        )
+        self.assertIn('#include "ui/edit/edit_openvpn.h"', dialog)
+        self.assertIn('LOAD_TYPE("openvpn")', dialog)
+        self.assertIn('type == "openvpn"', dialog)
+        self.assertIn("new EditOpenVPN(this)", dialog)
+
+        ui = (ROOT / "ui" / "edit" / "edit_openvpn.ui").read_text(encoding="utf-8")
+        for widget in (
+            "server_section_toggle",
+            "server_section",
+            "auth_section_toggle",
+            "auth_section",
+            "tls_section_toggle",
+            "tls_section",
+            "options_section_toggle",
+            "options_section",
+            "network",
+            "extra_remotes",
+            "remote_random",
+            "auth_user_pass",
+            "auth_fields",
+            "username",
+            "password",
+            "auth_empty_note",
+            "material_note",
+            "material_note2",
+            "ca_mode",
+            "ca_text",
+            "ca_path",
+            "ca_path_browse",
+            "cert_mode",
+            "cert_text",
+            "cert_path",
+            "cert_path_browse",
+            "key_mode",
+            "key_text",
+            "key_path",
+            "key_path_browse",
+            "tls_wrap_type",
+            "tls_wrap_group",
+            "tls_wrap_mode",
+            "tls_wrap_key",
+            "tls_wrap_key_path",
+            "tls_wrap_key_path_browse",
+            "tls_wrap_direction_row",
+            "tls_wrap_direction",
+            "tls_server_name",
+            "tls_remote_cert",
+            "tls_remote_cert_eku",
+            "data_ciphers",
+            "data_ciphers_fallback",
+            "auth",
+            "compression",
+            "compression_lzo",
+            "topology",
+            "mtu",
+            "mss_fix",
+            "fragment",
+            "explicit_exit_notify",
+            "route_metric",
+            "redirect_gateway",
+            "redirect_gateway_flags",
+            "redirect_private",
+            "route_no_pull",
+            "block_ipv6",
+        ):
+            self.assertIn(f'name="{widget}"', ui, f"edit_openvpn.ui must have {widget}")
+        for label in ("udp", "tcp", "tls-auth", "tls-crypt", "tls-crypt-v2"):
+            self.assertIn(label, ui)
+        # The empty-credentials note names the consequence: the
+        # .ovpn file never carries the pair, and nothing prompts for
+        # it at connect time.
+        self.assertIn("fill them in", ui)
+        # The Options section starts collapsed: the dialog is already
+        # tall with Server / Authentication / TLS & keys open.
+        self.assertIn('name="options_section_toggle"', ui)
+        self.assertIn('name="options_section"', ui)
+
+        edit = (ROOT / "ui" / "edit" / "edit_openvpn.cpp").read_text(encoding="utf-8")
+        self.assertIn("ent->OpenVPNBean()", edit)
+        for fragment in (
+            "bean->network",
+            "bean->extra_remotes",
+            "bean->remote_random",
+            "bean->auth_user_pass",
+            "bean->username",
+            "bean->password",
+            "bean->ca_text",
+            "bean->ca_path",
+            "bean->cert_text",
+            "bean->cert_path",
+            "bean->key_text",
+            "bean->key_path",
+            "bean->tls_wrap_type",
+            '"tls_auth"',
+            '"tls_crypt"',
+            '"tls_crypt_v2"',
+            "bean->tls_wrap_key",
+            "bean->tls_wrap_key_path",
+            "bean->tls_wrap_direction",
+            "bean->tls_server_name",
+            "bean->tls_remote_cert",
+            "bean->tls_remote_cert_eku",
+            "bean->data_ciphers",
+            "bean->data_ciphers_fallback",
+            "bean->auth",
+            "bean->compression",
+            "bean->compression_lzo",
+            "bean->topology",
+            "bean->mtu",
+            "bean->mss_fix",
+            "bean->fragment",
+            "bean->explicit_exit_notify",
+            "bean->route_metric",
+            "bean->redirect_gateway",
+            "bean->redirect_gateway_flags",
+            "bean->redirect_private",
+            "bean->route_no_pull",
+            "bean->block_ipv6",
+        ):
+            self.assertIn(fragment, edit, f"editor must map {fragment}")
+        # TLS-only v1: no `cipher` field anywhere in the editor.
+        self.assertNotIn("bean->cipher", edit)
+        # Only relevant fields shown: the key-direction row is
+        # tls-auth only, and the empty-credentials note is shown
+        # when auth-user-pass is on but the pair is incomplete.
+        self.assertIn("ui->tls_wrap_direction_row->setVisible(idx == 1)", edit)
+        self.assertIn("auth_empty_note", edit)
+        # Same convention as the SSH editor: switching a mode off
+        # clears the fields that belonged to it, so nothing stale is
+        # kept (or emitted).
+        self.assertIn("bean->username.clear()", edit)
+        self.assertIn("bean->tls_wrap_key.clear()", edit)
+        self.assertIn("bean->tls_wrap_direction.clear()", edit)
+
+        # Chain UI: the chain editor only excludes chains themselves,
+        # so an OpenVPN profile can already be picked as a member —
+        # the select-mode picker has no type filter either.
+        chain = (ROOT / "ui" / "edit" / "edit_chain.cpp").read_text(encoding="utf-8")
+        self.assertIn('_ent->type != "chain"', chain)
+        self.assertNotIn("openvpn", chain)
+        mainwindow = (ROOT / "ui" / "mainwindow.cpp").read_text(encoding="utf-8")
+        self.assertIn("emit profile_selected(id)", mainwindow)
 
     def test_openvpn_build_tag(self) -> None:
         # wasla_core must be built with with_openvpn: without it the
@@ -1961,6 +2126,67 @@ class RepositoryIntegrityTests(unittest.TestCase):
         # The endpoint result slot exists on the shared build result.
         abstract = (ROOT / "fmt" / "AbstractBean.hpp").read_text(encoding="utf-8")
         self.assertIn("QJsonObject endpoint;", abstract)
+
+    def test_openvpn_chain_socks_gateway(self) -> None:
+        # Chained OpenVPN (Jana's SOCKS-gateway design): an endpoint
+        # cannot be dialed like an outbound, so when a preceding hop
+        # must go through the tunnel the core also brings up a local
+        # SOCKS5 gateway into it — a socks inbound on 127.0.0.1:<port>
+        # + a route rule to the endpoint tag + a socks outbound at the
+        # same port that the preceding hop detours through. Pure
+        # sing-box primitives; the port is allocated per config, never
+        # persisted in the bean or shown in the editor.
+        header = (ROOT / "db" / "ConfigBuilder.hpp").read_text(encoding="utf-8")
+        self.assertIn("QList<int> usedLocalPorts;", header)
+
+        builder = (ROOT / "db" / "ConfigBuilder.cpp").read_text(encoding="utf-8")
+        # Port allocation: MkPort() asks the OS for a free port, but
+        # sequential calls can hand back a port a previous call just
+        # released — so allocations are recorded and re-rolled on a
+        # duplicate, including the external-core mapping/socks ports.
+        alloc = re.search(
+            r"(?ms)int AllocLocalPort\(.*?\n    \}",
+            builder,
+        )
+        self.assertIsNotNone(alloc, "AllocLocalPort must exist")
+        alloc_body = alloc.group(0)
+        self.assertIn("MkPort()", alloc_body)
+        self.assertIn("usedLocalPorts.contains(port)", alloc_body)
+        self.assertIn("usedLocalPorts += port", alloc_body)
+        self.assertIn("status->usedLocalPorts += ext_mapping_port;", builder)
+        self.assertIn("status->usedLocalPorts += ext_socks_port;", builder)
+
+        # The gateway is created only for an OpenVPN hop at index > 0
+        # (a preceding hop detours through it). Standalone OpenVPN,
+        # the outermost hop (index 0), and route targets (single-ent
+        # builds) get no extra listener.
+        self.assertIn('index > 0 && ent->type == "openvpn"', builder)
+        for fragment in (
+            'tagOut + "-gw-in"',
+            'tagOut + "-gw"',
+            '{"type", "socks"}',
+            '{"listen", "127.0.0.1"}',
+            '{"inbound", QJsonArray{gwInTag}}',
+            '{"outbound", tagOut}',
+            '{"server", "127.0.0.1"}',
+            "ignoreConnTag << gwTag",
+        ):
+            self.assertIn(fragment, builder, f"gateway wiring must contain {fragment}")
+
+        # The preceding hop detours to the gateway tag, not the
+        # endpoint tag — in both the plain-detour branch and the
+        # external-mapping branch.
+        self.assertIn('nextHopTag = tagOut + "-gw"', builder)
+        self.assertIn('replaced["detour"] = nextHopTag', builder)
+        self.assertIn('{"outbound", nextHopTag}', builder)
+        # The gateway objects are appended AFTER the past-detour block
+        # (which edits outbounds.last()/endpoints.last() — the past
+        # hop's object), and before this hop's own object is emitted.
+        self.assertLess(
+            builder.index('replaced["detour"] = nextHopTag'),
+            builder.index('tagOut + "-gw-in"'),
+            "gateway must be created after the past-detour block",
+        )
 
     def test_query_stats_returns_reset_delta(self) -> None:
         # Regression test (fix/traffic-stats-reset): the GUI's

@@ -177,6 +177,23 @@ namespace WaslaGui {
         status->ipListDirect += line;                                            \
     }
 
+    // Allocate a loopback port for one generated object (an OpenVPN
+    // SOCKS gateway) that no other port in this config uses. MkPort()
+    // asks the OS for a currently-free port, but sequential calls can
+    // hand back a port a previous call just released — so re-roll
+    // while the port is already used by this config. The port only
+    // needs to be consistent within a single generated config (the
+    // gateway inbound + socks outbound are emitted together); it is
+    // never persisted in a bean or shown in the editor.
+    int AllocLocalPort(const std::shared_ptr<BuildConfigStatus> &status) {
+        int port = 0;
+        do {
+            port = MkPort();
+        } while (status->usedLocalPorts.contains(port));
+        status->usedLocalPorts += port;
+        return port;
+    }
+
     QString BuildChainInternal(int chainId, const QList<std::shared_ptr<ProxyEntity>> &ents,
                                const std::shared_ptr<BuildConfigStatus> &status,
                                const QString &tagOverride,
@@ -245,35 +262,87 @@ namespace WaslaGui {
                 if (!status->globalProfiles.contains(ent->id)) status->globalProfiles += ent->id;
             }
 
+            // The tag the past hop detours to: normally this hop's own
+            // tag, but a chained OpenVPN hop is reached through its
+            // SOCKS gateway (created below), so the past hop detours
+            // to the gateway tag instead of the endpoint tag.
+            QString nextHopTag = tagOut;
+            if (index > 0 && ent->type == "openvpn") {
+                nextHopTag = tagOut + "-gw";
+            }
+
             if (index > 0) {
                 // chain rules: past
                 if (pastExternalStat == 0) {
                     // The past object may be an endpoint (OpenVPN) or
                     // an outbound; detour lives on whichever array
-                    // holds it. A detour to/from an endpoint tag is
-                    // valid: sing-box resolves detour tags through the
-                    // outbound manager, which falls back to endpoints.
+                    // holds it. The target is nextHopTag (the next
+                    // hop's tag, or its gateway tag for a chained
+                    // OpenVPN hop).
                     if (pastIsEndpoint) {
                         auto replaced = status->endpoints.last().toObject();
-                        replaced["detour"] = tagOut;
+                        replaced["detour"] = nextHopTag;
                         status->endpoints.removeLast();
                         status->endpoints += replaced;
                     } else {
                         auto replaced = status->outbounds.last().toObject();
-                        replaced["detour"] = tagOut;
+                        replaced["detour"] = nextHopTag;
                         status->outbounds.removeLast();
                         status->outbounds += replaced;
                     }
                 } else {
                     status->routingRules += QJsonObject{
                         {"inbound", QJsonArray{pastTag + "-mapping"}},
-                        {"outbound", tagOut},
+                        {"outbound", nextHopTag},
                     };
                 }
             } else {
                 // index == 0 means last profile in chain / not chain
                 chainTagOut = tagOut;
                 status->result->outboundStat = ent->traffic_data;
+            }
+
+            // SOCKS gateway for a chained OpenVPN hop (Jana's design):
+            // an endpoint cannot be dialed like an outbound, so when a
+            // preceding hop must go through this tunnel, the core also
+            // brings up a local SOCKS5 gateway into it: a socks inbound
+            // on 127.0.0.1:<port> with a route rule sending its
+            // connections to this endpoint tag, plus a socks outbound at
+            // the same port that the preceding hop detours through
+            // (nextHopTag above). Pure sing-box primitives, no new
+            // protocol code. Only the chain-detour case creates one: a
+            // standalone OpenVPN profile, the outermost hop (index 0),
+            // and route targets (single-ent builds, index 0) get no
+            // extra listener. Appended here — after the past-detour
+            // block above, so outbounds.last()/endpoints.last() there
+            // still refer to the past hop's object — and before this
+            // hop's own object is emitted below.
+            if (index > 0 && ent->type == "openvpn") {
+                auto gwPort = AllocLocalPort(status);
+                auto gwInTag = tagOut + "-gw-in";
+                auto gwTag = tagOut + "-gw";
+                status->inbounds += QJsonObject{
+                    {"type", "socks"},
+                    {"tag", gwInTag},
+                    {"listen", "127.0.0.1"},
+                    {"listen_port", gwPort},
+                };
+                // First-match-wins: appended during BuildChain, before
+                // the host-route / user / final rules below.
+                status->routingRules += QJsonObject{
+                    {"inbound", QJsonArray{gwInTag}},
+                    {"outbound", tagOut},
+                };
+                status->outbounds += QJsonObject{
+                    {"type", "socks"},
+                    {"tag", gwTag},
+                    {"server", "127.0.0.1"},
+                    {"server_port", gwPort},
+                };
+                // The gateway is an internal hop, not a profile: hide
+                // it from the connection list like the other
+                // non-outermost hops.
+                status->result->ignoreConnTag << gwTag;
             }
 
             // chain rules: this
@@ -303,6 +372,12 @@ namespace WaslaGui {
                     ext_mapping_port = MkPort();
                     ext_socks_port = MkPort();
                 }
+            }
+            // Record the ports this config already uses so a gateway
+            // allocated below never collides with them.
+            if (thisExternalStat > 0) {
+                status->usedLocalPorts += ext_mapping_port;
+                status->usedLocalPorts += ext_socks_port;
             }
             if (thisExternalStat == 2) dataStore->need_keep_vpn_off = true;
             if (thisExternalStat == 1) {

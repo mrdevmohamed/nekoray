@@ -51,6 +51,13 @@ namespace WaslaGui {
         // so no separate tag scheme is needed.
         QJsonArray endpoints;
 
+        // Loopback ports allocated for this config (external-core
+        // mapping/socks ports + OpenVPN SOCKS gateways): MkPort()
+        // asks the OS for a free port, but sequential calls can hand
+        // back a port a previous call just released, so allocations
+        // are recorded here and re-rolled on a duplicate.
+        QList<int> usedLocalPorts;
+
         // rule-sets referenced by generated rules (geoip:/geosite: items
         // translated to local .srs files); emitted under route.rule_set.
         QStringList usedRuleSets;
