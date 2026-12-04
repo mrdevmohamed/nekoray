@@ -1723,6 +1723,245 @@ class RepositoryIntegrityTests(unittest.TestCase):
         gui = (ROOT / "main" / "WaslaGui.cpp").read_text(encoding="utf-8")
         self.assertIn("[Host → Profile] %9 rules", gui)
 
+    def test_openvpn_bean_registered(self) -> None:
+        # Phase A (OpenVPN core): the bean must be reachable from every
+        # wiring point, or the type silently becomes an invalid bean.
+        # NOTE: the editor dialog (LOAD_TYPE("openvpn") + EditOpenVPN)
+        # is Phase B's job and is NOT asserted here.
+        database = (ROOT / "db" / "Database.cpp").read_text(encoding="utf-8")
+        self.assertIn('type == "openvpn"', database)
+        self.assertIn("new WaslaGui_fmt::OpenVPNBean()", database)
+
+        proxy_entity = (ROOT / "db" / "ProxyEntity.hpp").read_text(encoding="utf-8")
+        self.assertIn("class OpenVPNBean;", proxy_entity)
+        self.assertIn("OpenVPNBean() const", proxy_entity)
+
+        includes = (ROOT / "fmt" / "includes.h").read_text(encoding="utf-8")
+        self.assertIn('#include "OpenVPNBean.hpp"', includes)
+
+        bean = (ROOT / "fmt" / "OpenVPNBean.hpp").read_text(encoding="utf-8")
+        self.assertIn('QString DisplayType() override { return "OpenVPN"; };', bean)
+        # TLS-only v1: no static-key mode, no cipher field (sing-box
+        # rejects `cipher` in TLS mode — see the mapper test below).
+        self.assertIn('"mode", &mode', bean)
+        self.assertIn('"network", &network', bean)
+        self.assertIn('"ca_text", &ca_text', bean)
+        self.assertIn('"tls_wrap_type", &tls_wrap_type', bean)
+
+    def test_openvpn_build_tag(self) -> None:
+        # wasla_core must be built with with_openvpn: without it the
+        # endpoint registry is a stub that fails at runtime. The tag
+        # list lives in exactly one place (libs/build_go.sh).
+        build_go = (ROOT / "libs" / "build_go.sh").read_text(encoding="utf-8")
+        self.assertIn("with_openvpn", build_go)
+        self.assertIn(
+            "with_clash_api,with_gvisor,with_quic,with_wireguard,with_openvpn,with_utls",
+            build_go,
+        )
+
+        tag_lists = []
+        test_file = ROOT / "test" / "test_repository_integrity.py"
+        for path in ROOT.rglob("*"):
+            if ".git" in path.parts or not path.is_file():
+                continue
+            if path == test_file:
+                continue  # this test itself names the tag string
+            try:
+                content = path.read_text(encoding="utf-8", errors="strict")
+            except (UnicodeDecodeError, OSError):
+                continue
+            if "with_clash_api" in content:
+                tag_lists.append(path)
+                self.assertIn(
+                    "with_openvpn",
+                    content,
+                    f"{path} lists core build tags without with_openvpn",
+                )
+        self.assertEqual(
+            [ROOT / "libs" / "build_go.sh"],
+            tag_lists,
+            "the core build-tag list must live in exactly one file",
+        )
+
+    def test_openvpn_endpoint_json_shape(self) -> None:
+        # The VPNGate directives (dev tun, proto tcp, remote
+        # public-vpn-90.opengw.net 443, cipher + data-ciphers
+        # AES-128-CBC, auth SHA1, inline CA/cert/key, no user/pass)
+        # must map to exactly this openvpn-client endpoint object.
+        import json
+
+        sample = json.loads(
+            (ROOT / "test" / "openvpn-endpoint-sample.json").read_text(
+                encoding="utf-8"
+            )
+        )
+        endpoints = sample["endpoints"]
+        self.assertEqual(len(endpoints), 1)
+        endpoint = endpoints[0]
+        self.assertEqual(
+            endpoint,
+            {
+                "type": "openvpn-client",
+                "tag": "proxy",
+                "mode": "tls",
+                "network": "tcp",
+                "servers": [
+                    {"server": "public-vpn-90.opengw.net", "server_port": 443}
+                ],
+                "tls": {
+                    "certificate": [
+                        "-----BEGIN CERTIFICATE-----\n"
+                        "DUMMY-CA-CERTIFICATE-DO-NOT-USE\n"
+                        "-----END CERTIFICATE-----"
+                    ],
+                    "client_certificate": [
+                        "-----BEGIN CERTIFICATE-----\n"
+                        "DUMMY-CLIENT-CERTIFICATE-DO-NOT-USE\n"
+                        "-----END CERTIFICATE-----"
+                    ],
+                    "client_key": [
+                        "-----BEGIN PRIVATE KEY-----\n"
+                        "DUMMY-CLIENT-PRIVATE-KEY-DO-NOT-USE\n"
+                        "-----END PRIVATE KEY-----"
+                    ],
+                },
+                "data_ciphers": ["AES-128-CBC"],
+                "data_ciphers_fallback": "AES-128-CBC",
+                "auth": "SHA1",
+            },
+        )
+        # No `cipher`: sing-box rejects it in TLS mode. No
+        # username/password: the file's auth-user-pass is commented out.
+        self.assertNotIn("cipher", endpoint)
+        self.assertNotIn("username", endpoint)
+        self.assertNotIn("password", endpoint)
+        # The endpoint is the default route target.
+        self.assertEqual(sample["route"]["final"], "proxy")
+
+        # The mapper must emit exactly these fields (and never a bare
+        # `cipher` in TLS mode).
+        box = (ROOT / "fmt" / "Bean2CoreObj_box.cpp").read_text(encoding="utf-8")
+        emit = re.search(
+            r"(?ms)OpenVPNBean::BuildCoreObjSingBox\(\)(.*?)"
+            r"\n    \}\n\} // namespace",
+            box,
+        )
+        self.assertIsNotNone(emit, "OpenVPNBean::BuildCoreObjSingBox must exist")
+        body = emit.group(1)
+        for fragment in (
+            '"type", "openvpn-client"',
+            'endpoint["servers"] = servers',
+            'endpoint["tls"] = tls',
+            'endpoint["data_ciphers"]',
+            'endpoint["data_ciphers_fallback"]',
+            'tls["certificate"]',
+            'tls["client_certificate"]',
+            'tls["client_key"]',
+            'tls["control_wrap"]',
+        ):
+            self.assertIn(fragment, body, f"mapper must emit {fragment}")
+        self.assertNotIn('endpoint["cipher"]', body)
+        # Inline content wins over the path: sing-box rejects a
+        # material with both set, so the mapper must emit exactly one
+        # of each inline/path pair.
+        self.assertIn("material path and content are both set", body)
+
+    def test_openvpn_endpoint_sample_has_no_real_credentials(self) -> None:
+        # The sample's PEM bodies are freshly generated dummy markers,
+        # never the real .ovpn file's blocks (which must never be
+        # copied into the repo, tests, or reports).
+        sample = (ROOT / "test" / "openvpn-endpoint-sample.json").read_text(
+            encoding="utf-8"
+        )
+        for marker in (
+            "DUMMY-CA-CERTIFICATE-DO-NOT-USE",
+            "DUMMY-CLIENT-CERTIFICATE-DO-NOT-USE",
+            "DUMMY-CLIENT-PRIVATE-KEY-DO-NOT-USE",
+        ):
+            self.assertIn(marker, sample)
+        # No real PEM body: a real base64 body is a long run of
+        # base64 characters, never the word DUMMY.
+        for line in sample.splitlines():
+            if "BEGIN" in line or "END" in line or "DUMMY" in line:
+                continue
+            self.assertNotRegex(
+                line, r"[A-Za-z0-9+/]{40,}={0,2}", "sample must not contain real PEM data"
+            )
+
+    def test_openvpn_ovpn_import(self) -> None:
+        # The .ovpn parser must handle the VPNGate directives, reject
+        # static-key/tap files with a clear reason, and never fail the
+        # whole import on one unknown line.
+        link2bean = (ROOT / "fmt" / "Link2Bean.cpp").read_text(encoding="utf-8")
+        parse = re.search(
+            r"(?ms)OpenVPNBean::TryParseOvpnText\(.*?\n    \}",
+            link2bean,
+        )
+        self.assertIsNotNone(parse, "OpenVPNBean::TryParseOvpnText must exist")
+        body = parse.group(0)
+        for fragment in (
+            '"remote"',
+            '"proto"',
+            '"data-ciphers"',
+            '"cipher"',
+            '"auth-user-pass"',
+            '"tls-auth"',
+            '"tls-crypt"',
+            '"redirect-gateway"',
+            '"route-nopull"',
+            '"key-direction"',
+            '"verify-x509-name"',
+            '"remote-cert-tls"',
+            "Static-key OpenVPN profiles are not supported",
+            "TAP (layer 2) OpenVPN profiles are not supported",
+            "No 'remote' line found",
+            "Unknown directive",
+        ):
+            self.assertIn(fragment, body, f"parser must handle {fragment}")
+
+        detector = re.search(
+            r"(?ms)OpenVPNBean::LooksLikeOvpnText\(.*?\n    \}",
+            link2bean,
+        )
+        self.assertIsNotNone(detector, "OpenVPNBean::LooksLikeOvpnText must exist")
+        self.assertIn('"<ca>"', detector.group(0))
+
+        # Import wiring: paste path + file menu action.
+        updater = (ROOT / "sub" / "GroupUpdater.cpp").read_text(encoding="utf-8")
+        self.assertIn("LooksLikeOvpnText", updater)
+        self.assertIn("TryParseOvpnText", updater)
+        self.assertIn('NewProxyEntity("openvpn")', updater)
+
+        ui = (ROOT / "ui" / "mainwindow.ui").read_text(encoding="utf-8")
+        self.assertIn("menu_add_from_ovpn_file", ui)
+        mainwindow = (ROOT / "ui" / "mainwindow.cpp").read_text(encoding="utf-8")
+        self.assertIn("on_menu_add_from_ovpn_file_triggered", mainwindow)
+        self.assertIn("getOpenFileName", mainwindow)
+        self.assertIn("*.ovpn", mainwindow)
+
+    def test_openvpn_config_builder_endpoints(self) -> None:
+        # Endpoints share the outbound tag namespace and are emitted
+        # under top-level `endpoints`; chain detours must land on the
+        # endpoint object when the past profile is one.
+        header = (ROOT / "db" / "ConfigBuilder.hpp").read_text(encoding="utf-8")
+        self.assertIn("QJsonArray endpoints;", header)
+        self.assertIn("share the outbound tag namespace", header)
+
+        builder = (ROOT / "db" / "ConfigBuilder.cpp").read_text(encoding="utf-8")
+        for fragment in (
+            'coreConfig.insert("endpoints", status->endpoints)',
+            "status->endpoints += endpoint",
+            "pastIsEndpoint",
+            "status->endpoints.last()",
+            "isEndpoint = !endpoint.isEmpty()",
+            "coreR.endpoint.isEmpty()",
+        ):
+            self.assertIn(fragment, builder, f"ConfigBuilder must handle {fragment}")
+
+        # The endpoint result slot exists on the shared build result.
+        abstract = (ROOT / "fmt" / "AbstractBean.hpp").read_text(encoding="utf-8")
+        self.assertIn("QJsonObject endpoint;", abstract)
+
     def test_query_stats_returns_reset_delta(self) -> None:
         # Regression test (fix/traffic-stats-reset): the GUI's
         # TrafficLooper::update_stats adds the returned value to its

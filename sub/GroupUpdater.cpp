@@ -47,6 +47,25 @@ namespace WaslaGui_sub {
             return;
         }
 
+        // OpenVPN (.ovpn profile text — pasted from a file, or fed by
+        // the "Add from OpenVPN file" menu action). Detected BEFORE
+        // the multi-line split below, which would shred the file into
+        // single lines. Unknown directives are logged as warnings;
+        // only a file that cannot be a client profile at all is
+        // rejected (no remote, tap device, static-key mode).
+        if (WaslaGui_fmt::OpenVPNBean::LooksLikeOvpnText(str)) {
+            auto ent = WaslaGui::ProfileManager::NewProxyEntity("openvpn");
+            QStringList warnings;
+            auto ok = ent->OpenVPNBean()->TryParseOvpnText(str, &warnings);
+            if (!ok) return;
+            for (const auto &warning: warnings) {
+                MW_show_log(QObject::tr("OpenVPN import: %1").arg(warning));
+            }
+            WaslaGui::profileManager->AddProfile(ent, gid_add_to);
+            updated_order += ent;
+            return;
+        }
+
         // Multi line
         if (str.count("\n") > 0) {
             auto list = str.split("\n");

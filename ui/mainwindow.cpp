@@ -35,6 +35,7 @@
 #endif
 
 #include <QClipboard>
+#include <QFileDialog>
 #include <QLabel>
 #include <QTextBlock>
 #include <QScrollBar>
@@ -1098,6 +1099,23 @@ void MainWindow::on_menu_add_from_input_triggered() {
 void MainWindow::on_menu_add_from_clipboard_triggered() {
     auto clipboard = QApplication::clipboard()->text();
     WaslaGui_sub::groupUpdater->AsyncUpdate(clipboard);
+}
+
+void MainWindow::on_menu_add_from_ovpn_file_triggered() {
+    // OpenVPN file import (Phase A): read the .ovpn profile and feed
+    // its text through the same import path as clipboard paste — the
+    // .ovpn detector in RawUpdater::update does the parsing. Key/cert
+    // material stays in the profile store, never in a link.
+    auto fn = QFileDialog::getOpenFileName(this, tr("Import OpenVPN profile"), QDir::homePath(),
+                                           tr("OpenVPN profiles (*.ovpn *.conf);;All files (*)"), nullptr,
+                                           QFileDialog::Option::ReadOnly);
+    if (fn.isEmpty()) return;
+    auto text = ReadFileText(fn);
+    if (text.isEmpty()) {
+        MessageBoxWarning(tr("Import OpenVPN profile"), tr("Could not read %1").arg(fn));
+        return;
+    }
+    WaslaGui_sub::groupUpdater->AsyncUpdate(text);
 }
 
 void MainWindow::on_menu_clone_triggered() {

@@ -9,3 +9,4 @@
 #include "QUICBean.hpp"
 #include "CustomBean.hpp"
 #include "SSHBean.hpp"
+#include "OpenVPNBean.hpp"

@@ -1,6 +1,8 @@
 #include "db/ProxyEntity.hpp"
 #include "fmt/includes.h"
 
+#include <QMap>
+#include <QRegularExpression>
 #include <QUrlQuery>
 
 namespace WaslaGui_fmt {
@@ -430,6 +432,373 @@ namespace WaslaGui_fmt {
             sni = query.queryItemValue("sni");
         }
 
+        return true;
+    }
+
+    // --- OpenVPN (.ovpn file import, Phase A) ---
+
+    namespace {
+        // One token of a .ovpn directive line, with surrounding quotes
+        // stripped (OpenVPN allows quoted arguments).
+        QString OvpnUnquote(const QString &token) {
+            auto t = token.trimmed();
+            if (t.size() >= 2 && t.startsWith('"') && t.endsWith('"')) return t.mid(1, t.size() - 2);
+            if (t.size() >= 2 && t.startsWith('\'') && t.endsWith('\'')) return t.mid(1, t.size() - 2);
+            return t;
+        }
+
+        // .ovpn key-direction 0/1 -> sing-box tls-auth direction.
+        // OpenVPN convention: the server side uses 0, the client 1.
+        QString OvpnKeyDirection(const QString &value) {
+            if (value == "0") return "server";
+            if (value == "1") return "client";
+            return "";
+        }
+    } // namespace
+
+    bool OpenVPNBean::LooksLikeOvpnText(const QString &text) {
+        if (!text.contains('\n')) return false;
+        bool hasRemote = false;
+        bool hasDevTun = false;
+        bool hasClient = false;
+        for (const auto &rawLine: text.split("\n")) {
+            auto line = rawLine.trimmed();
+            if (line.startsWith("<ca>") || line.startsWith("<cert>") || line.startsWith("<key>")) return true;
+            if (line.startsWith("remote ")) hasRemote = true;
+            if (line == "dev tun" || line.startsWith("dev tun ")) hasDevTun = true;
+            if (line == "client") hasClient = true;
+        }
+        // A remote + tun device, or a client block naming a remote, is
+        // a .ovpn profile — not a link and not a subscription.
+        return (hasRemote && hasDevTun) || (hasRemote && hasClient);
+    }
+
+    bool OpenVPNBean::TryParseOvpnText(const QString &text, QStringList *warnings) {
+        auto warn = [&](const QString &message) {
+            if (warnings != nullptr) *warnings += message;
+        };
+        auto fail = [&](const QString &message) {
+            warn(message);
+            return false;
+        };
+
+        // First pass: collect inline material blocks (<ca>...</ca>
+        // etc.) verbatim and the directive lines outside them.
+        // <connection> blocks are transparent (their inner lines are
+        // directives); any other unknown <...> block is captured and
+        // ignored so its content is never mistaken for directives.
+        static const QStringList materialBlocks = {
+            "ca", "cert", "key", "tls-auth", "tls-crypt", "tls-crypt-v2",
+            "secret", "dh", "pkcs12", "extra-certs",
+        };
+        QMap<QString, QString> blocks;
+        QStringList directives;
+        QString currentBlock;
+        QStringList currentLines;
+        for (const auto &rawLine: text.split("\n")) {
+            auto line = rawLine.trimmed();
+            if (!currentBlock.isEmpty()) {
+                if (line == "</" + currentBlock + ">") {
+                    if (materialBlocks.contains(currentBlock)) {
+                        blocks[currentBlock] = currentLines.join("\n");
+                    }
+                    currentBlock.clear();
+                    currentLines.clear();
+                } else {
+                    currentLines += rawLine; // keep original spacing inside blocks
+                }
+                continue;
+            }
+            if (line.startsWith("<") && line.endsWith(">") && !line.startsWith("</")) {
+                auto tag = line.mid(1, line.size() - 2).trimmed().toLower();
+                if (tag == "connection") continue; // transparent
+                currentBlock = tag;
+                currentLines.clear();
+                continue;
+            }
+            directives += line;
+        }
+        if (!currentBlock.isEmpty()) {
+            return fail(QObject::tr("Unclosed <%1> block in .ovpn file").arg(currentBlock));
+        }
+
+        // Static-key profiles are TLS-mode-incompatible and not
+        // supported in v1: fail the whole import with a clear reason
+        // instead of importing a profile that could never connect.
+        if (blocks.contains("secret")) {
+            return fail(QObject::tr("Static-key OpenVPN profiles are not supported in this version"));
+        }
+
+        // Known directives with no sing-box equivalent (client behavior
+        // or already the default): silently ignored, no warning spam.
+        static const QStringList silentIgnored = {
+            "client", "nobind", "persist-key", "persist-tun", "resolv-retry",
+            "verb", "mute", "connect-retry", "connect-retry-max", "ping",
+            "ping-restart", "ping-exit", "reneg-sec", "hand-window",
+            "tls-timeout", "float", "auth-nocache", "auth-token",
+            "route-delay", "route-metric", "dhcp-option", "dhcp-renew",
+            "setenv", "script-security", "up", "down", "user", "group",
+            "persist-remote-ip", "remote-random-hostname", "tls-version-min",
+            "tls-version-max", "key-method", "prng", "replay-window",
+            "replay-persist", "single-session", "push-peer-info",
+            "allow-pull-fqdn", "pull-filter", "ns-cert-type",
+        };
+
+        struct Remote {
+            QString host;
+            int port = 1194;
+            QString proto;
+        };
+        QList<Remote> remotes;
+        QString globalProto;
+        QString tlsWrapDirectionFromKeyDirection; // from `key-direction`
+
+        for (const auto &line: directives) {
+            if (line.isEmpty() || line.startsWith('#') || line.startsWith(';')) continue;
+            auto parts = line.split(QRegularExpression("\\s+"), Qt::SkipEmptyParts);
+            if (parts.isEmpty()) continue;
+            auto directive = parts[0].toLower();
+            auto arg = [&](int i, const QString &def = "") {
+                return i < parts.size() ? OvpnUnquote(parts[i]) : def;
+            };
+
+            if (directive == "dev" || directive == "dev-type") {
+                auto dev = arg(1).toLower();
+                if (dev == "tap") {
+                    return fail(QObject::tr("TAP (layer 2) OpenVPN profiles are not supported"));
+                }
+                if (dev != "tun" && dev != "tun-ipv6" && !dev.isEmpty()) {
+                    warn(QObject::tr("Unknown device type '%1' in .ovpn file").arg(dev));
+                }
+                continue;
+            }
+            if (directive == "proto") {
+                auto proto = arg(1).toLower();
+                if (proto == "tcp-client") proto = "tcp";
+                if (proto == "tcp-server") {
+                    return fail(QObject::tr("'proto tcp-server' is a server profile, not a client profile"));
+                }
+                if (QStringList{"udp", "udp4", "udp6", "tcp", "tcp4", "tcp6"}.contains(proto)) {
+                    globalProto = proto;
+                } else {
+                    warn(QObject::tr("Unknown proto '%1' in .ovpn file").arg(proto));
+                }
+                continue;
+            }
+            if (directive == "remote") {
+                Remote remote;
+                remote.host = arg(1);
+                if (remote.host.isEmpty()) continue;
+                auto port = arg(2, "1194").toInt();
+                remote.port = (port > 0 && port <= 65535) ? port : 1194;
+                auto proto = arg(3).toLower();
+                if (proto == "tcp-client") proto = "tcp";
+                if (QStringList{"udp", "udp4", "udp6", "tcp", "tcp4", "tcp6"}.contains(proto)) {
+                    remote.proto = proto;
+                }
+                remotes += remote;
+                continue;
+            }
+            if (directive == "remote-random") {
+                remote_random = true;
+                continue;
+            }
+            if (directive == "secret" || directive == "static-key") {
+                return fail(QObject::tr("Static-key OpenVPN profiles are not supported in this version"));
+            }
+            if (directive == "auth-user-pass") {
+                auth_user_pass = true;
+                if (parts.size() > 1) {
+                    warn(QObject::tr("auth-user-pass file is not read; enter the username and password in the editor"));
+                }
+                continue;
+            }
+            if (directive == "ca") {
+                ca_path = arg(1);
+                continue;
+            }
+            if (directive == "cert") {
+                cert_path = arg(1);
+                continue;
+            }
+            if (directive == "key") {
+                key_path = arg(1);
+                continue;
+            }
+            if (directive == "tls-auth" || directive == "tls-crypt" || directive == "tls-crypt-v2") {
+                tls_wrap_type = directive == "tls-auth" ? "tls_auth" : directive == "tls-crypt" ? "tls_crypt" : "tls_crypt_v2";
+                tls_wrap_key_path = arg(1);
+                // tls-auth takes a key-direction as 2nd argument.
+                if (directive == "tls-auth" && parts.size() > 2) {
+                    tls_wrap_direction = OvpnKeyDirection(arg(2));
+                }
+                continue;
+            }
+            if (directive == "key-direction") {
+                tlsWrapDirectionFromKeyDirection = OvpnKeyDirection(arg(1));
+                continue;
+            }
+            if (directive == "cipher") {
+                // TLS mode: `cipher` is the data-ciphers fallback
+                // (sing-box rejects `cipher` itself in TLS mode).
+                data_ciphers_fallback = arg(1);
+                continue;
+            }
+            if (directive == "data-ciphers") {
+                // OpenVPN separates ciphers with ':' (and spaces).
+                data_ciphers = arg(1).replace(":", ",");
+                for (int i = 2; i < parts.size(); i++) {
+                    data_ciphers += "," + OvpnUnquote(parts[i]).replace(":", ",");
+                }
+                continue;
+            }
+            if (directive == "data-ciphers-fallback") {
+                data_ciphers_fallback = arg(1);
+                continue;
+            }
+            if (directive == "auth") {
+                auth = arg(1);
+                continue;
+            }
+            if (directive == "comp-lzo") {
+                // Bare `comp-lzo` means adaptive (OpenVPN default).
+                auto mode = arg(1, "adaptive").toLower();
+                if (QStringList{"no", "yes", "adaptive", "asym"}.contains(mode)) {
+                    compression_lzo = mode;
+                } else {
+                    warn(QObject::tr("Unknown comp-lzo mode '%1' in .ovpn file").arg(mode));
+                }
+                continue;
+            }
+            if (directive == "compress") {
+                // Bare `compress` means stub-v2 (OpenVPN default).
+                auto mode = arg(1, "stub-v2").toLower();
+                if (QStringList{"none", "no", "lz4", "lz4-v2", "stub", "stub-v2", "disabled", "off"}.contains(mode)) {
+                    compression = mode;
+                } else {
+                    warn(QObject::tr("Unknown compress mode '%1' in .ovpn file").arg(mode));
+                }
+                continue;
+            }
+            if (directive == "redirect-gateway") {
+                redirect_gateway = true;
+                QStringList flags;
+                for (int i = 1; i < parts.size(); i++) flags += OvpnUnquote(parts[i]);
+                redirect_gateway_flags = flags.join(",");
+                continue;
+            }
+            if (directive == "redirect-private") {
+                redirect_private = true;
+                continue;
+            }
+            if (directive == "route-nopull") {
+                route_no_pull = true;
+                continue;
+            }
+            if (directive == "block-ipv6") {
+                block_ipv6 = true;
+                continue;
+            }
+            if (directive == "tun-mtu") {
+                mtu = arg(1).toInt();
+                continue;
+            }
+            if (directive == "mssfix") {
+                mss_fix = arg(1).toInt();
+                continue;
+            }
+            if (directive == "fragment") {
+                fragment = arg(1).toInt();
+                continue;
+            }
+            if (directive == "explicit-exit-notify") {
+                explicit_exit_notify = arg(1, "1").toInt();
+                if (explicit_exit_notify <= 0) explicit_exit_notify = 1;
+                continue;
+            }
+            if (directive == "route-metric") {
+                route_metric = arg(1).toInt();
+                continue;
+            }
+            if (directive == "topology") {
+                auto value = arg(1).toLower();
+                if (QStringList{"net30", "p2p", "subnet"}.contains(value)) {
+                    topology = value;
+                } else {
+                    warn(QObject::tr("Unknown topology '%1' in .ovpn file").arg(value));
+                }
+                continue;
+            }
+            if (directive == "verify-x509-name" || directive == "tls-remote") {
+                tls_server_name = arg(1);
+                continue;
+            }
+            if (directive == "remote-cert-tls") {
+                auto value = arg(1).toLower();
+                if (QStringList{"server", "client", "none"}.contains(value)) {
+                    tls_remote_cert = value;
+                } else {
+                    warn(QObject::tr("Unknown remote-cert-tls value '%1' in .ovpn file").arg(value));
+                }
+                continue;
+            }
+            if (directive == "remote-cert-eku") {
+                tls_remote_cert_eku = arg(1);
+                continue;
+            }
+            if (directive == "route" || directive == "route-ipv6" || directive == "ifconfig" ||
+                directive == "ifconfig-ipv6" || directive == "crl-verify" || directive == "askpass") {
+                warn(QObject::tr("Directive '%1' is not supported in this version and was skipped").arg(directive));
+                continue;
+            }
+            if (silentIgnored.contains(directive)) continue;
+            warn(QObject::tr("Unknown directive '%1' in .ovpn file was skipped").arg(directive));
+        }
+
+        if (remotes.isEmpty()) {
+            return fail(QObject::tr("No 'remote' line found in .ovpn file"));
+        }
+
+        // Inline blocks win over file paths (same rule as the mapper:
+        // sing-box materialSource prefers inline content).
+        if (blocks.contains("ca")) ca_text = blocks["ca"].trimmed();
+        if (blocks.contains("cert")) cert_text = blocks["cert"].trimmed();
+        if (blocks.contains("key")) key_text = blocks["key"].trimmed();
+        if (blocks.contains("tls-auth")) {
+            tls_wrap_type = "tls_auth";
+            tls_wrap_key = blocks["tls-auth"].trimmed();
+        }
+        if (blocks.contains("tls-crypt")) {
+            tls_wrap_type = "tls_crypt";
+            tls_wrap_key = blocks["tls-crypt"].trimmed();
+        }
+        if (blocks.contains("tls-crypt-v2")) {
+            tls_wrap_type = "tls_crypt_v2";
+            tls_wrap_key = blocks["tls-crypt-v2"].trimmed();
+        }
+        if (!tlsWrapDirectionFromKeyDirection.isEmpty() && tls_wrap_direction.isEmpty()) {
+            tls_wrap_direction = tlsWrapDirectionFromKeyDirection;
+        }
+
+        // Remotes: first is the profile address/port; the rest are
+        // extra_remotes. The top-level network is the global proto, or
+        // the primary remote's proto when no global proto is set.
+        auto first = remotes.first();
+        serverAddress = first.host;
+        serverPort = first.port;
+        network = !globalProto.isEmpty() ? globalProto : (!first.proto.isEmpty() ? first.proto : "udp");
+        QStringList extras;
+        for (int i = 1; i < remotes.size(); i++) {
+            auto entry = remotes[i].host + " " + QString::number(remotes[i].port);
+            if (!remotes[i].proto.isEmpty()) entry += " " + remotes[i].proto;
+            extras += entry;
+        }
+        extra_remotes = extras.join("\n");
+
+        // TLS is the only mode in v1 and sing-box requires the tls
+        // object; a profile with no CA at all still maps (system roots)
+        // — the mapper always emits the tls object.
+        mode = "tls";
         return true;
     }
 

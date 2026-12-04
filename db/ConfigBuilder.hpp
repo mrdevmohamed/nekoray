@@ -43,6 +43,14 @@ namespace WaslaGui {
         QJsonArray inbounds;
         QJsonArray outbounds;
 
+        // Endpoints (sing-box `endpoints` array): beans that map to an
+        // endpoint instead of an outbound (OpenVPN `openvpn-client`).
+        // They share the outbound tag namespace ("proxy", "g-<id>",
+        // "c-<n>-<id>", "route-<id>") — sing-box's OutboundManager
+        // resolves route-rule and detour tags against endpoints too,
+        // so no separate tag scheme is needed.
+        QJsonArray endpoints;
+
         // rule-sets referenced by generated rules (geoip:/geosite: items
         // translated to local .srs files); emitted under route.rule_set.
         QStringList usedRuleSets;

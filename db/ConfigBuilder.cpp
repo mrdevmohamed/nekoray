@@ -187,6 +187,10 @@ namespace WaslaGui {
 
         QString pastTag;
         int pastExternalStat = 0;
+        // Whether the previous ent's object went to `endpoints` (an
+        // OpenVPN endpoint) instead of `outbounds`: the chain detour
+        // below must be set on whichever array holds it.
+        bool pastIsEndpoint = false;
         int index = 0;
 
         for (const auto &ent: ents) {
@@ -244,10 +248,22 @@ namespace WaslaGui {
             if (index > 0) {
                 // chain rules: past
                 if (pastExternalStat == 0) {
-                    auto replaced = status->outbounds.last().toObject();
-                    replaced["detour"] = tagOut;
-                    status->outbounds.removeLast();
-                    status->outbounds += replaced;
+                    // The past object may be an endpoint (OpenVPN) or
+                    // an outbound; detour lives on whichever array
+                    // holds it. A detour to/from an endpoint tag is
+                    // valid: sing-box resolves detour tags through the
+                    // outbound manager, which falls back to endpoints.
+                    if (pastIsEndpoint) {
+                        auto replaced = status->endpoints.last().toObject();
+                        replaced["detour"] = tagOut;
+                        status->endpoints.removeLast();
+                        status->endpoints += replaced;
+                    } else {
+                        auto replaced = status->outbounds.last().toObject();
+                        replaced["detour"] = tagOut;
+                        status->outbounds.removeLast();
+                        status->outbounds += replaced;
+                    }
                 } else {
                     status->routingRules += QJsonObject{
                         {"inbound", QJsonArray{pastTag + "-mapping"}},
@@ -308,9 +324,13 @@ namespace WaslaGui {
                 }
             }
 
-            // Outbound
+            // Outbound (or endpoint: a bean may map to a sing-box
+            // endpoint instead, e.g. OpenVPN `openvpn-client` — the
+            // object goes to status->endpoints, same tag scheme).
 
             QJsonObject outbound;
+            QJsonObject endpoint;
+            bool isEndpoint = false;
             auto stream = GetStreamSettings(ent->bean.get());
 
             // Extra outbounds the bean emitted (Phase 2a: the stock
@@ -337,7 +357,7 @@ namespace WaslaGui {
                 outbound["server_port"] = ext_socks_port;
             } else {
                 const auto coreR = ent->bean->BuildCoreObjSingBox();
-                if (coreR.outbound.isEmpty()) {
+                if (coreR.outbound.isEmpty() && coreR.endpoint.isEmpty()) {
                     status->result->error = "unsupported outbound";
                     return {};
                 }
@@ -346,11 +366,17 @@ namespace WaslaGui {
                     return {};
                 }
                 outbound = coreR.outbound;
+                endpoint = coreR.endpoint;
+                isEndpoint = !endpoint.isEmpty();
                 extraOutbounds = coreR.extra_outbounds;
             }
 
             // outbound misc
-            outbound["tag"] = tagOut;
+            if (isEndpoint) {
+                endpoint["tag"] = tagOut;
+            } else {
+                outbound["tag"] = tagOut;
+            }
             ent->traffic_data->id = ent->id;
             ent->traffic_data->tag = tagOut.toStdString();
             status->result->outboundStats += ent->traffic_data;
@@ -379,8 +405,9 @@ namespace WaslaGui {
             // apply domain_strategy (kept, not migrated to domain_resolver
             // in this change — but "AsIs" is rejected by sing-box 1.14,
             // where it is the zero value, so it and "" are omitted).
+            // Endpoints have no domain_strategy; skip for them.
             auto outboundDomainStrategy = dataStore->routing->outbound_domain_strategy;
-            if (!outboundDomainStrategy.isEmpty() && outboundDomainStrategy != "AsIs") {
+            if (!isEndpoint && !outboundDomainStrategy.isEmpty() && outboundDomainStrategy != "AsIs") {
                 outbound["domain_strategy"] = outboundDomainStrategy;
             }
             // apply mux
@@ -395,8 +422,13 @@ namespace WaslaGui {
                 muxApplied = true;
             }
 
-            // apply custom outbound settings
-            MergeJson(outbound, QString2QJsonObject(ent->bean->custom_outbound));
+            // apply custom outbound settings (same semantics for an
+            // endpoint: merged into the endpoint object).
+            if (isEndpoint) {
+                MergeJson(endpoint, QString2QJsonObject(ent->bean->custom_outbound));
+            } else {
+                MergeJson(outbound, QString2QJsonObject(ent->bean->custom_outbound));
+            }
 
             // Bypass Lookup for the first profile
             auto serverAddress = ent->bean->serverAddress;
@@ -448,7 +480,13 @@ namespace WaslaGui {
                 }
             }
 
-            status->outbounds += outbound;
+            if (isEndpoint) {
+                status->endpoints += endpoint;
+                pastIsEndpoint = true;
+            } else {
+                status->outbounds += outbound;
+                pastIsEndpoint = false;
+            }
             pastTag = tagOut;
             pastExternalStat = thisExternalStat;
             index++;
@@ -534,10 +572,12 @@ namespace WaslaGui {
     // dataStore->routing->host_profile_routes, a JSON string of
     // [{"pattern": "facebook.com", "profile_id": 12}, ...], evaluated in
     // table order (first matching row wins). For each surviving row the
-    // referenced profile is emitted as a `route-<id>` outbound via the
-    // chain path (so external cores, mapping inbounds and detours behave
-    // like the main chain) and a per-row rule pointing at it is appended
-    // to status->routingRules — before the user proxy/direct/block rules.
+    // referenced profile is emitted as a `route-<id>` outbound — or an
+    // endpoint with that tag when the profile maps to one (OpenVPN) —
+    // via the chain path (so external cores, mapping inbounds and
+    // detours behave like the main chain) and a per-row rule pointing
+    // at it is appended to status->routingRules — before the user
+    // proxy/direct/block rules.
     // A chain target is emitted member by member as
     // `route-<chainId>-<memberId>` outbounds, and its rule points at the
     // chain head tag (the outermost member). Custom JSON rules still
@@ -805,6 +845,11 @@ namespace WaslaGui {
 
         status->result->coreConfig.insert("inbounds", status->inbounds);
         status->result->coreConfig.insert("outbounds", status->outbounds);
+        // Endpoints share the tag namespace with outbounds (see
+        // BuildConfigStatus); emit only when a profile mapped to one.
+        if (!status->endpoints.isEmpty()) {
+            status->result->coreConfig.insert("endpoints", status->endpoints);
+        }
 
         // user rule
         if (!status->forTest) {

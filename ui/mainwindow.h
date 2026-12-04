@@ -95,6 +95,8 @@ private slots:
 
     void on_menu_add_from_clipboard_triggered();
 
+    void on_menu_add_from_ovpn_file_triggered();
+
     void on_menu_clone_triggered();
 
     void on_menu_move_triggered();
