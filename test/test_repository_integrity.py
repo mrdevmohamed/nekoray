@@ -186,6 +186,24 @@ class RepositoryIntegrityTests(unittest.TestCase):
         ]
         self.assertEqual(len(log_lines), 1, "log config must be set in one place")
         self.assertIn('"timestamp", true', log_lines[0])
+    def test_dns_predefined_rule_must_not_blank_a_aaaa(self) -> None:
+        # Regression test (fix/dns-predefined-aaaa-rule): a predefined
+        # DNS rule matching A/AAAA answers every fresh lookup with an
+        # empty NOERROR (first match wins, no fallthrough), so no new
+        # domain ever resolves. The built-in blanking rule may only
+        # cover NIMLOC/SRV (query types 32/33, as before commit 2cceb37).
+        builder = (ROOT / "db" / "ConfigBuilder.cpp").read_text(encoding="utf-8")
+        vpn_template = (ROOT / "res" / "vpn" / "sing-box-vpn.json").read_text(
+            encoding="utf-8"
+        )
+        for name, text in (("ConfigBuilder.cpp", builder), ("sing-box-vpn.json", vpn_template)):
+            self.assertNotIn(
+                '"AAAA"',
+                text,
+                f"{name} must not contain a predefined rule matching A/AAAA",
+            )
+        self.assertIn("QJsonArray{32, 33}", builder)
+        self.assertIn("[32, 33]", vpn_template)
 
 
 if __name__ == "__main__":

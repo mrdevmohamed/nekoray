@@ -23,11 +23,10 @@
             }
         ],
         "rules": [
+            // query types 32/33 = NIMLOC/SRV, NOT A/AAAA — blanking
+            // A/AAAA answers every fresh lookup with empty NOERROR.
             {
-                "query_type": [
-                    "A",
-                    "AAAA"
-                ],
+                "query_type": [32, 33],
                 "action": "predefined",
                 "rcode": "NOERROR"
             },
