@@ -134,6 +134,37 @@ class RepositoryIntegrityTests(unittest.TestCase):
                 f"release Qt version must be 6.x, got {version}",
             )
 
+    def test_list_connections_implemented(self) -> None:
+        # The Connection tab is fed by the core's ListConnections RPC: it
+        # must be backed by the sing-box traffic manager, not the old
+        # `TODO upstream api` stub that always returned an empty list.
+        grpc_box = (ROOT / "go" / "cmd" / "wasla_core" / "grpc_box.go").read_text(
+            encoding="utf-8"
+        )
+        self.assertNotIn("TODO upstream api", grpc_box)
+        self.assertIn("instanceTraffic", grpc_box)
+        self.assertIn("trafficcontrol", grpc_box)
+        self.assertIn("Connections()", grpc_box)
+        self.assertIn("ClosedConnections()", grpc_box)
+        self.assertIn("NekorayConnectionsJson", grpc_box)
+        core = (ROOT / "go" / "cmd" / "wasla_core" / "core.go").read_text(
+            encoding="utf-8"
+        )
+        self.assertIn("AppendTracker(trafficManager)", core)
+
+    def test_connection_statistics_enabled(self) -> None:
+        # The Connection tab only polls when connection_statistics is on,
+        # so it must default to on and the settings checkbox must not be
+        # disabled.
+        datastore = (ROOT / "main" / "WaslaGui_DataStore.hpp").read_text(
+            encoding="utf-8"
+        )
+        self.assertIn("bool connection_statistics = true;", datastore)
+        settings = (ROOT / "ui" / "dialog_basic_settings.cpp").read_text(
+            encoding="utf-8"
+        )
+        self.assertNotIn("connection_statistics_box->setDisabled(true)", settings)
+
         deploy_linux = (ROOT / "libs" / "deploy_linux64.sh").read_text(
             encoding="utf-8"
         )
