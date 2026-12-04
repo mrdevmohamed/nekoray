@@ -9,6 +9,11 @@ namespace WaslaGui_fmt {
     struct CoreObjOutboundBuildResult {
     public:
         QJsonObject outbound;
+        // Extra outbounds the main outbound dials through (Phase 2a:
+        // the stock `http` proxy outbound for SSH-over-CONNECT).
+        // ConfigBuilder tags each one and, for the first, sets
+        // `detour` on the main outbound. Empty for most beans.
+        QJsonArray extra_outbounds;
         QString error;
     };
 

@@ -289,6 +289,11 @@ namespace WaslaGui {
             QJsonObject outbound;
             auto stream = GetStreamSettings(ent->bean.get());
 
+            // Extra outbounds the bean emitted (Phase 2a: the stock
+            // `http` proxy outbound an ssh profile detours through).
+            // Only the non-external path below can return them.
+            QJsonArray extraOutbounds;
+
             if (thisExternalStat > 0) {
                 auto extR = ent->bean->BuildExternal(ext_mapping_port, ext_socks_port, thisExternalStat);
                 if (extR.program.isEmpty()) {
@@ -317,6 +322,7 @@ namespace WaslaGui {
                     return {};
                 }
                 outbound = coreR.outbound;
+                extraOutbounds = coreR.extra_outbounds;
             }
 
             // outbound misc
@@ -379,6 +385,24 @@ namespace WaslaGui {
 
             if (!IsIpAddress(serverAddress)) {
                 status->domainListDNSDirect += "full:" + serverAddress;
+            }
+
+            // Phase 2a: emit each extra outbound with its own tag and
+            // detour the main outbound through the first one (the ssh
+            // outbound dials the sshd via the http proxy's CONNECT).
+            // The proxy host is a front endpoint, so it is resolved
+            // directly like the profile's own server address.
+            for (int i = 0; i < extraOutbounds.size(); i++) {
+                QJsonObject extra = extraOutbounds[i].toObject();
+                auto extraTag = tagOut + "-http-proxy";
+                if (extraOutbounds.size() > 1) extraTag += "-" + QString::number(i);
+                extra["tag"] = extraTag;
+                status->outbounds += extra;
+                if (i == 0) outbound["detour"] = extraTag;
+                auto extraServer = extra["server"].toString();
+                if (!extraServer.isEmpty() && !IsIpAddress(extraServer)) {
+                    status->domainListDNSDirect += "full:" + extraServer;
+                }
             }
 
             status->outbounds += outbound;

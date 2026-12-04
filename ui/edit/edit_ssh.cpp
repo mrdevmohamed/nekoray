@@ -46,9 +46,11 @@ void EditSSH::updateAuthFields() {
 }
 
 void EditSSH::updateTransportFields() {
-    // Combo index: 0 Direct, 1 SSL (SNI). Later phases add more
-    // entries here; the TLS group below is the 2b set only.
+    // Combo index: 0 Direct, 1 SSL (SNI), 2 HTTP proxy. Later phases
+    // add more entries here; the TLS group is the 2b set, the proxy
+    // group is the 2a set.
     auto isTls = ui->transport->currentIndex() == 1;
+    auto isHttp = ui->transport->currentIndex() == 2;
 
     ui->sni_l->setVisible(isTls);
     ui->sni->setVisible(isTls);
@@ -58,6 +60,16 @@ void EditSSH::updateTransportFields() {
     ui->utls_l->setVisible(isTls);
     ui->utlsFingerprint->setVisible(isTls);
     ui->tls_note->setVisible(isTls);
+
+    ui->proxy_server_l->setVisible(isHttp);
+    ui->proxy_server->setVisible(isHttp);
+    ui->proxy_port_l->setVisible(isHttp);
+    ui->proxy_port->setVisible(isHttp);
+    ui->proxy_user_l->setVisible(isHttp);
+    ui->proxy_user->setVisible(isHttp);
+    ui->proxy_password_l->setVisible(isHttp);
+    ui->proxy_password->setVisible(isHttp);
+    ui->http_note->setVisible(isHttp);
 }
 
 void EditSSH::onStart(std::shared_ptr<WaslaGui::ProxyEntity> _ent) {
@@ -88,7 +100,11 @@ void EditSSH::onStart(std::shared_ptr<WaslaGui::ProxyEntity> _ent) {
     ui->insecure->setChecked(bean->transport_insecure);
     ui->alpn->setText(bean->transport_alpn);
     ui->utlsFingerprint->setCurrentText(bean->transport_utls_fingerprint);
-    ui->transport->setCurrentIndex(bean->transport_type == "tls" ? 1 : 0);
+    ui->proxy_server->setText(bean->transport_proxy_server);
+    ui->proxy_port->setValue(bean->transport_proxy_port > 0 ? bean->transport_proxy_port : 80);
+    ui->proxy_user->setText(bean->transport_proxy_user);
+    ui->proxy_password->setText(bean->transport_proxy_password);
+    ui->transport->setCurrentIndex(bean->transport_type == "tls" ? 1 : bean->transport_type == "http" ? 2 : 0);
     updateTransportFields();
 }
 
@@ -101,20 +117,39 @@ bool EditSSH::onEnd() {
     bean->client_version = ui->client_version->text().trimmed();
 
     // Only keep the transport fields that belong to the selected
-    // transport, so a TLS SNI the user switched away from is not
-    // kept (or emitted) — same convention as the auth fields above.
+    // transport, so a TLS SNI / proxy address the user switched away
+    // from is not kept (or emitted) — same convention as the auth
+    // fields above.
     if (ui->transport->currentIndex() == 1) {
         bean->transport_type = "tls";
         bean->transport_sni = ui->sni->text().trimmed();
         bean->transport_insecure = ui->insecure->isChecked();
         bean->transport_alpn = ui->alpn->text().trimmed();
         bean->transport_utls_fingerprint = ui->utlsFingerprint->currentText();
+        bean->transport_proxy_server.clear();
+        bean->transport_proxy_port = 80;
+        bean->transport_proxy_user.clear();
+        bean->transport_proxy_password.clear();
+    } else if (ui->transport->currentIndex() == 2) {
+        bean->transport_type = "http";
+        bean->transport_proxy_server = ui->proxy_server->text().trimmed();
+        bean->transport_proxy_port = ui->proxy_port->value();
+        bean->transport_proxy_user = ui->proxy_user->text().trimmed();
+        bean->transport_proxy_password = ui->proxy_password->text();
+        bean->transport_sni.clear();
+        bean->transport_insecure = false;
+        bean->transport_alpn.clear();
+        bean->transport_utls_fingerprint.clear();
     } else {
         bean->transport_type.clear();
         bean->transport_sni.clear();
         bean->transport_insecure = false;
         bean->transport_alpn.clear();
         bean->transport_utls_fingerprint.clear();
+        bean->transport_proxy_server.clear();
+        bean->transport_proxy_port = 80;
+        bean->transport_proxy_user.clear();
+        bean->transport_proxy_password.clear();
     }
 
     // Only keep the fields that belong to the selected auth method, so a

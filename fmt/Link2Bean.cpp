@@ -280,6 +280,22 @@ namespace WaslaGui_fmt {
             transport_insecure = QStringList{"1", "true"}.contains(GetQueryValue(query, "insecure", ""));
             transport_alpn = GetQueryValue(query, "alpn", "");
             transport_utls_fingerprint = GetQueryValue(query, "utls", "");
+        } else if (transport == "http") {
+            // Phase 2a: transport=http&proxy=host:port[&proxy_user=...].
+            // The proxy password is NEVER in links (same rule as
+            // private keys) — it is re-entered in the editor.
+            transport_type = "http";
+            auto proxy = GetQueryValue(query, "proxy", "");
+            auto sep = proxy.lastIndexOf(':');
+            if (sep > 0) {
+                transport_proxy_server = proxy.left(sep);
+                auto port = proxy.mid(sep + 1).toInt();
+                transport_proxy_port = port > 0 ? port : 80;
+            } else if (!proxy.isEmpty()) {
+                transport_proxy_server = proxy;
+                transport_proxy_port = 80;
+            }
+            transport_proxy_user = GetQueryValue(query, "proxy_user", "");
         }
 
         auth_method = auth_Password;
