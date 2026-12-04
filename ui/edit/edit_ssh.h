@@ -40,6 +40,16 @@ private:
     // line ([crlf][crlf]) — the server will not reply without it.
     void updatePayloadPreview();
 
+    // Shrink (or grow) the edit dialog to the content after a
+    // visibility change. The dialog owns the sizing (its scroll
+    // area's sizeHint does not reflect the full content height),
+    // so this just asks it to resize — invoked by name to avoid a
+    // hard dependency on the dialog class. Without this the dialog
+    // kept its open-time height, so collapsing a section or
+    // switching to a shorter transport left a blank area above
+    // Common.
+    void resizeDialogToContent();
+
     Ui::EditSSH *ui;
     QButtonGroup *pillGroup = nullptr;
     std::shared_ptr<WaslaGui::ProxyEntity> ent;

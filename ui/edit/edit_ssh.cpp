@@ -8,6 +8,7 @@
 #include <QButtonGroup>
 #include <QFileDialog>
 #include <QFontDatabase>
+#include <QMetaObject>
 #include <QToolButton>
 
 EditSSH::EditSSH(QWidget *parent) : QWidget(parent), ui(new Ui::EditSSH) {
@@ -15,6 +16,7 @@ EditSSH::EditSSH(QWidget *parent) : QWidget(parent), ui(new Ui::EditSSH) {
     ui->utlsFingerprint->addItems(Preset::SingBox::UtlsFingerPrint);
     connect(ui->auth_method, QOverload<int>::of(&QComboBox::currentIndexChanged), this, [=](int) {
         updateAuthFields();
+        resizeDialogToContent();
     });
     // Transport pills (approved redesign): the pills switch the
     // transport combo, which stays hidden but remains the single
@@ -38,15 +40,18 @@ EditSSH::EditSSH(QWidget *parent) : QWidget(parent), ui(new Ui::EditSSH) {
     connect(ui->transport, QOverload<int>::of(&QComboBox::currentIndexChanged), this, [=](int idx) {
         updateTransportFields();
         syncTransportPills(idx);
+        resizeDialogToContent();
     });
     // Collapsible sections.
     connect(ui->ssh_section_toggle, &QToolButton::toggled, this, [=](bool checked) {
         ui->ssh_section->setVisible(checked);
         ui->ssh_section_toggle->setArrowType(checked ? Qt::DownArrow : Qt::RightArrow);
+        resizeDialogToContent();
     });
     connect(ui->transport_section_toggle, &QToolButton::toggled, this, [=](bool checked) {
         ui->transport_section->setVisible(checked);
         ui->transport_section_toggle->setArrowType(checked ? Qt::DownArrow : Qt::RightArrow);
+        resizeDialogToContent();
     });
     // Payload live preview (monospace, like the editor itself).
     ui->payload_preview->setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
@@ -89,6 +94,13 @@ void EditSSH::syncTransportPills(int index) {
     if (pillGroup) {
         if (auto *button = pillGroup->button(index)) button->setChecked(true);
     }
+}
+
+void EditSSH::resizeDialogToContent() {
+    if (!get_edit_dialog) return;
+    auto *dlg = get_edit_dialog();
+    if (!dlg) return;
+    QMetaObject::invokeMethod(dlg, "resizeToContent", Qt::DirectConnection);
 }
 
 void EditSSH::updatePayloadPreview() {
