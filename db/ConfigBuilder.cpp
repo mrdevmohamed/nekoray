@@ -668,11 +668,14 @@ namespace WaslaGui {
         add_rule_dns(status->domainListDNSRemote, "dns-remote");
         add_rule_dns(status->domainListDNSDirect, "dns-direct");
 
-        // built-in rules: answer A/AAAA and .lan queries with NOERROR
-        // instead of the removed rcode://success server.
+        // built-in rules: answer NIMLOC/SRV (query types 32/33, NOT
+        // A/AAAA) and .lan queries with NOERROR instead of the removed
+        // rcode://success server. Do NOT extend this to A/AAAA: that
+        // blanks every fresh DNS lookup (empty NOERROR, first-match
+        // wins) — see fix/dns-predefined-aaaa-rule.
         if (!status->forTest) {
             dnsRules += QJsonObject{
-                {"query_type", QJsonArray{"A", "AAAA"}},
+                {"query_type", QJsonArray{32, 33}},
                 {"action", "predefined"},
                 {"rcode", "NOERROR"},
             };
