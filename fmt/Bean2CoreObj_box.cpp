@@ -243,4 +243,27 @@ namespace WaslaGui_fmt {
 
         return result;
     }
+
+    CoreObjOutboundBuildResult SSHBean::BuildCoreObjSingBox() {
+        CoreObjOutboundBuildResult result;
+
+        // Stock sing-box ssh outbound (option/ssh.go): raw TCP dial only,
+        // no transport/TLS support. Only non-empty fields are emitted.
+        QJsonObject outbound{
+            {"type", "ssh"},
+            {"server", serverAddress},
+            {"server_port", serverPort},
+            {"user", user},
+        };
+
+        if (!password.isEmpty()) outbound["password"] = password;
+        if (!private_key.isEmpty()) outbound["private_key"] = QJsonArray{private_key};
+        if (!private_key_path.isEmpty()) outbound["private_key_path"] = private_key_path;
+        if (!private_key_passphrase.isEmpty()) outbound["private_key_passphrase"] = private_key_passphrase;
+        if (!host_key.isEmpty()) outbound["host_key"] = QJsonArray{host_key};
+        if (!client_version.isEmpty()) outbound["client_version"] = client_version;
+
+        result.outbound = outbound;
+        return result;
+    }
 } // namespace WaslaGui_fmt

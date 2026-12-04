@@ -1,0 +1,1 @@
+{"inbounds":[{"listen":"127.0.0.1","listen_port":1080,"tag":"socks-in","type":"socks"}],"log":{"level":"info","timestamp":true},"outbounds":[{"password":"testpass","server":"127.0.0.1","server_port":2222,"tag":"ssh-out","type":"ssh","user":"testuser"},{"tag":"direct","type":"direct"}]}

@@ -251,6 +251,29 @@ namespace WaslaGui_fmt {
         return !(username.isEmpty() || password.isEmpty() || serverAddress.isEmpty());
     }
 
+    bool SSHBean::TryParseLink(const QString &link) {
+        // ssh://[user[:password]@]host[:port][?params]#name
+        // Private keys are never in links; unknown query params are
+        // ignored (forward-compat for Phase 2 transport params).
+        auto url = QUrl(link);
+        if (!url.isValid()) return false;
+        auto query = GetQuery(url);
+
+        name = url.fragment(QUrl::FullyDecoded);
+        serverAddress = url.host();
+        serverPort = url.port();
+        user = url.userName();
+        password = url.password();
+        if (serverPort == -1) serverPort = 22;
+
+        // Optional host-key pin (design §5: fingerprint=...).
+        auto fingerprint = GetQueryValue(query, "fingerprint", "");
+        if (!fingerprint.isEmpty()) host_key = fingerprint;
+
+        auth_method = auth_Password;
+        return !(user.isEmpty() || serverAddress.isEmpty());
+    }
+
     bool QUICBean::TryParseLink(const QString &link) {
         auto url = QUrl(link);
         auto query = QUrlQuery(url.query());

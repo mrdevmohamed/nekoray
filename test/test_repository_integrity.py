@@ -233,6 +233,115 @@ class RepositoryIntegrityTests(unittest.TestCase):
             "set the marker, and persist it",
         )
 
+    def test_ssh_bean_registered(self) -> None:
+        # Phase 1 (Direct SSH): the SSH bean must be reachable from every
+        # wiring point, or the type silently becomes an invalid bean.
+        database = (ROOT / "db" / "Database.cpp").read_text(encoding="utf-8")
+        self.assertIn('type == "ssh"', database)
+        self.assertIn("new WaslaGui_fmt::SSHBean()", database)
+
+        proxy_entity = (ROOT / "db" / "ProxyEntity.hpp").read_text(encoding="utf-8")
+        self.assertIn("class SSHBean;", proxy_entity)
+        self.assertIn("SSHBean() const", proxy_entity)
+
+        includes = (ROOT / "fmt" / "includes.h").read_text(encoding="utf-8")
+        self.assertIn('#include "SSHBean.hpp"', includes)
+
+        dialog = (ROOT / "ui" / "edit" / "dialog_edit_profile.cpp").read_text(
+            encoding="utf-8"
+        )
+        self.assertIn('LOAD_TYPE("ssh")', dialog)
+        self.assertIn("new EditSSH(this)", dialog)
+
+        updater = (ROOT / "sub" / "GroupUpdater.cpp").read_text(encoding="utf-8")
+        self.assertIn('str.startsWith("ssh://")', updater)
+        self.assertIn('NewProxyEntity("ssh")', updater)
+
+        for name in ("edit_ssh.h", "edit_ssh.cpp", "edit_ssh.ui"):
+            self.assertIn(name, self.cmake)
+            self.assertTrue((ROOT / "ui" / "edit" / name).is_file())
+
+    def test_ssh_outbound_json_shape(self) -> None:
+        # The bean must emit exactly the stock sing-box ssh outbound
+        # (option/ssh.go): only non-empty fields, private_key / host_key
+        # as one-element lists. The sample below is the password-auth
+        # shape BuildCoreObjSingBox emits; `wasla_core check` validates
+        # it against the real sing-box parser (see verification notes).
+        import json
+
+        sample = json.loads(
+            (ROOT / "test" / "ssh-outbound-sample.json").read_text(
+                encoding="utf-8"
+            )
+        )
+        ssh = next(
+            o for o in sample["outbounds"] if o["type"] == "ssh"
+        )
+        self.assertEqual(ssh["server"], "127.0.0.1")
+        self.assertEqual(ssh["server_port"], 2222)
+        self.assertEqual(ssh["user"], "testuser")
+        self.assertEqual(ssh["password"], "testpass")
+        self.assertEqual(
+            set(ssh),
+            {"type", "server", "server_port", "user", "password", "tag"},
+            "sample must contain only stock ssh outbound keys",
+        )
+
+        box = (ROOT / "fmt" / "Bean2CoreObj_box.cpp").read_text(encoding="utf-8")
+        ssh_emit = re.search(
+            r"(?ms)SSHBean::BuildCoreObjSingBox\(\)(.*?)\n    \}\n\}",
+            box,
+        )
+        self.assertIsNotNone(ssh_emit, "SSHBean::BuildCoreObjSingBox must exist")
+        emit = ssh_emit.group(1)
+        self.assertIn('"type", "ssh"', emit)
+        for field in (
+            "password",
+            "private_key",
+            "private_key_path",
+            "private_key_passphrase",
+            "host_key",
+            "client_version",
+        ):
+            self.assertIn(f'"{field}"', emit, f"emission must handle {field}")
+        # List-valued stock options are emitted as one-element arrays.
+        self.assertIn('QJsonArray{private_key}', emit)
+        self.assertIn('QJsonArray{host_key}', emit)
+
+    def test_ssh_link_round_trip_shape(self) -> None:
+        # ssh://[user[:password]@]host[:port][?params]#name, port 22 by
+        # default; unknown query params ignored. Private keys are NEVER
+        # in links: the export path must not reference them at all.
+        link2bean = (ROOT / "fmt" / "Link2Bean.cpp").read_text(encoding="utf-8")
+        parse = re.search(
+            r"(?ms)SSHBean::TryParseLink\(.*?\n    \}",
+            link2bean,
+        )
+        self.assertIsNotNone(parse, "SSHBean::TryParseLink must exist")
+        body = parse.group(0)
+        self.assertIn("url.userName()", body)
+        self.assertIn("url.password()", body)
+        self.assertIn("url.host()", body)
+        self.assertIn("serverPort = 22", body)
+        self.assertIn("user.isEmpty() || serverAddress.isEmpty()", body)
+
+        bean2link = (ROOT / "fmt" / "Bean2Link.cpp").read_text(encoding="utf-8")
+        export = re.search(
+            r"(?ms)SSHBean::ToShareLink\(\)(.*?)\n    \}",
+            bean2link,
+        )
+        self.assertIsNotNone(export, "SSHBean::ToShareLink must exist")
+        export_body = export.group(1)
+        self.assertIn('setScheme("ssh")', export_body)
+        self.assertIn("setUserName(user)", export_body)
+        self.assertIn("setPassword(password)", export_body)
+        for leaked in ("private_key", "private_key_path", "passphrase"):
+            self.assertNotIn(
+                leaked,
+                export_body,
+                f"exported ssh:// link must never contain {leaked}",
+            )
+
     def test_query_stats_returns_reset_delta(self) -> None:
         # Regression test (fix/traffic-stats-reset): the GUI's
         # TrafficLooper::update_stats adds the returned value to its
