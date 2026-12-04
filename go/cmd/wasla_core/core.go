@@ -14,6 +14,7 @@ import (
 
 	box "github.com/sagernet/sing-box"
 	"github.com/sagernet/sing-box/adapter"
+	"github.com/sagernet/sing-box/common/trafficcontrol"
 	"github.com/sagernet/sing-box/experimental/v2rayapi"
 	"github.com/sagernet/sing-box/include"
 	singlog "github.com/sagernet/sing-box/log"
@@ -26,6 +27,7 @@ import (
 var instance *box.Box
 var instanceCancel context.CancelFunc
 var instanceStats *v2rayapi.StatsService
+var instanceTraffic *trafficcontrol.Manager
 
 // coreContext returns a context carrying the sing-box service registries
 // (inbound/outbound/endpoint/DNS/service/certificate-provider), which
@@ -52,10 +54,12 @@ func parseConfig(content []byte) (option.Options, error) {
 // It replaces the old boxmain.Create: box.New + instance.Start, with the
 // stats service created in-process and attached via Router().AppendTracker
 // (no experimental.v2ray_api listen socket needed — see poc-stats).
-func createBox(configJSON []byte, statsOutbounds []string) (*box.Box, context.CancelFunc, *v2rayapi.StatsService, error) {
+// It also attaches a trafficcontrol.Manager the same way so the GUI's
+// Connection tab can list live connections (see ListConnections).
+func createBox(configJSON []byte, statsOutbounds []string) (*box.Box, context.CancelFunc, *v2rayapi.StatsService, *trafficcontrol.Manager, error) {
 	options, err := parseConfig(configJSON)
 	if err != nil {
-		return nil, nil, nil, err
+		return nil, nil, nil, nil, err
 	}
 	if options.Log == nil {
 		options.Log = &option.LogOptions{}
@@ -78,17 +82,19 @@ func createBox(configJSON []byte, statsOutbounds []string) (*box.Box, context.Ca
 	})
 	if err != nil {
 		cancel()
-		return nil, nil, nil, err
+		return nil, nil, nil, nil, err
 	}
 	if statsSvc != nil {
 		inst.Router().AppendTracker(statsSvc)
 	}
+	trafficManager := trafficcontrol.NewManager()
+	inst.Router().AppendTracker(trafficManager)
 	if err := inst.Start(); err != nil {
 		cancel()
 		inst.Close()
-		return nil, nil, nil, err
+		return nil, nil, nil, nil, err
 	}
-	return inst, cancel, statsSvc, nil
+	return inst, cancel, statsSvc, trafficManager, nil
 }
 
 // newBoxForCheck builds (but does not start) a sing-box instance for

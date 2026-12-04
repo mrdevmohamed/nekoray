@@ -57,7 +57,7 @@ func runCLI(args []string) int {
 		fmt.Fprintln(os.Stderr, err)
 		return 1
 	}
-	inst, cancel, _, err := createBox(content, nil)
+	inst, cancel, _, _, err := createBox(content, nil)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "create service:", err)
 		return 1
