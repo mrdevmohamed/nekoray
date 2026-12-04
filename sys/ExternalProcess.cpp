@@ -90,12 +90,17 @@ namespace WaslaGui_sys {
                     QProcess::kill();
                 }
             }
-            if (logCounter.fetchAndAddRelaxed(log.count("\n")) > WaslaGui::dataStore->max_log_line) return;
-            MW_show_log(log);
+            // stdout is intentionally not shown: sing-box logs every event
+            // twice (plain on stderr, ANSI-colored on stdout), and stderr
+            // is the single displayed stream. Detection above still runs.
         });
         connect(this, &QProcess::readyReadStandardError, this, [&]() {
             auto log = readAllStandardError().trimmed();
             if (show_stderr) {
+                // Count displayed lines so the log view stays bounded
+                // (the cap used to be counted on the stdout handler).
+                int lines = log.isEmpty() ? 0 : log.count("\n") + 1;
+                if (logCounter.fetchAndAddRelaxed(lines) > WaslaGui::dataStore->max_log_line) return;
                 MW_show_log(log);
                 return;
             }

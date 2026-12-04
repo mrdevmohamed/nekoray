@@ -171,6 +171,22 @@ class RepositoryIntegrityTests(unittest.TestCase):
         self.assertNotIn("nekoray_qt_runtime", deploy_linux)
         self.assertIn("libQt6Core", deploy_linux)
 
+    def test_core_log_config_uses_wall_clock_without_disable_color(self) -> None:
+        # sing-box 1.14 ignores `disable_color` in JSON (DisableColor is
+        # tagged json:"-" in option/options.go), so the generated config
+        # must not claim it. Wall-clock timestamps come from `timestamp`.
+        config_builder = (ROOT / "db" / "ConfigBuilder.cpp").read_text(
+            encoding="utf-8"
+        )
+        self.assertNotIn("disable_color", config_builder)
+        log_lines = [
+            line
+            for line in config_builder.splitlines()
+            if 'coreConfig["log"]' in line
+        ]
+        self.assertEqual(len(log_lines), 1, "log config must be set in one place")
+        self.assertIn('"timestamp", true', log_lines[0])
+
 
 if __name__ == "__main__":
     unittest.main()
