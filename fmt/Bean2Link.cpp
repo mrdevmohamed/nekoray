@@ -198,6 +198,18 @@ namespace WaslaGui_fmt {
             if (!transport_alpn.trimmed().isEmpty()) q.addQueryItem("alpn", transport_alpn.trimmed());
             if (!transport_utls_fingerprint.isEmpty()) q.addQueryItem("utls", transport_utls_fingerprint);
             url.setQuery(q);
+        } else if (transport_type == "http") {
+            // Phase 2a: transport=http&proxy=host:port[&proxy_user=...].
+            // The proxy password is NEVER in links (same rule as
+            // private keys) — it is re-entered in the editor.
+            QUrlQuery q;
+            q.addQueryItem("transport", "http");
+            if (!transport_proxy_server.trimmed().isEmpty()) {
+                q.addQueryItem("proxy", transport_proxy_server.trimmed() + ":" +
+                                            QString::number(transport_proxy_port));
+            }
+            if (!transport_proxy_user.isEmpty()) q.addQueryItem("proxy_user", transport_proxy_user);
+            url.setQuery(q);
         }
         if (!name.isEmpty()) url.setFragment(name);
         return url.toString(QUrl::FullyEncoded);

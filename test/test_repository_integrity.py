@@ -478,6 +478,153 @@ class RepositoryIntegrityTests(unittest.TestCase):
         self.assertIn('addQueryItem("transport", "tls")', export_body)
         self.assertIn('addQueryItem("sni"', export_body)
 
+    def test_ssh_2a_http_proxy_bean_fields(self) -> None:
+        # Phase 2a: the bean persists the proxy fields (server, port
+        # default 80, user, password) via _add(configItem(...)) like
+        # the transport_* fields, and emits the stock `http` outbound
+        # as an extra outbound — never a `transport` object (the http
+        # mode is a detour, not a sshx chain link; sshx rejects
+        # transport type "http" as not implemented yet).
+        bean = (ROOT / "fmt" / "SSHBean.hpp").read_text(encoding="utf-8")
+        for field in (
+            "transport_proxy_server",
+            "transport_proxy_port",
+            "transport_proxy_user",
+            "transport_proxy_password",
+        ):
+            self.assertIn(field, bean, f"SSHBean must persist {field}")
+        self.assertIn(
+            '"transport_proxy_port", &transport_proxy_port, itemType::integer',
+            bean,
+        )
+        self.assertIn("int transport_proxy_port = 80;", bean)
+
+        box = (ROOT / "fmt" / "Bean2CoreObj_box.cpp").read_text(encoding="utf-8")
+        emit = re.search(
+            r"(?ms)SSHBean::BuildCoreObjSingBox\(\)(.*?)\n    \}\n\}",
+            box,
+        )
+        self.assertIsNotNone(emit, "SSHBean::BuildCoreObjSingBox must exist")
+        body = emit.group(1)
+        self.assertIn('transport_type == "http"', body)
+        self.assertIn('{"type", "http"}', body)
+        self.assertIn('"server", proxyServer', body)
+        self.assertIn('"server_port", transport_proxy_port', body)
+        self.assertIn('"username"', body)
+        self.assertIn('"password"', body)
+        self.assertIn("extra_outbounds.append(proxy)", body)
+        self.assertIn("HTTP proxy server is empty", body)
+        self.assertIn("HTTP proxy port is invalid", body)
+
+        abstract = (ROOT / "fmt" / "AbstractBean.hpp").read_text(
+            encoding="utf-8"
+        )
+        self.assertIn("QJsonArray extra_outbounds;", abstract)
+
+    def test_ssh_2a_http_proxy_config_shape(self) -> None:
+        # The generated config (test/ssh-http-proxy-outbound-sample.json)
+        # must be exactly what ConfigBuilder emits for an ssh-via-http
+        # profile: the stock http outbound tagged <tag>-http-proxy, the
+        # ssh outbound with detour to it, no `transport` object on the
+        # ssh outbound, and the ssh server still the sshd address.
+        # `wasla_core check` validates this shape against the real
+        # sing-box parser (see verification notes).
+        import json
+
+        sample = json.loads(
+            (ROOT / "test" / "ssh-http-proxy-outbound-sample.json").read_text(
+                encoding="utf-8"
+            )
+        )
+        outbounds = sample["outbounds"]
+        proxy = next(o for o in outbounds if o["type"] == "http")
+        self.assertEqual(proxy["tag"], "ssh-out-http-proxy")
+        self.assertEqual(proxy["server"], "127.0.0.1")
+        self.assertEqual(proxy["server_port"], 18081)
+        self.assertEqual(proxy["username"], "proxyuser")
+        self.assertEqual(proxy["password"], "proxypass")
+        self.assertEqual(
+            set(proxy),
+            {"type", "server", "server_port", "username", "password", "tag"},
+            "sample http outbound must contain only stock http keys",
+        )
+        ssh = next(o for o in outbounds if o["type"] == "ssh")
+        self.assertEqual(ssh["detour"], "ssh-out-http-proxy")
+        self.assertEqual(ssh["server"], "127.0.0.1")
+        self.assertEqual(ssh["server_port"], 2222)
+        self.assertNotIn("transport", ssh)
+
+        builder = (ROOT / "db" / "ConfigBuilder.cpp").read_text(
+            encoding="utf-8"
+        )
+        self.assertIn("extraOutbounds = coreR.extra_outbounds", builder)
+        self.assertIn('tagOut + "-http-proxy"', builder)
+        self.assertIn('outbound["detour"] = extraTag', builder)
+        self.assertIn("extraOutbounds.size()", builder)
+        # The proxy host is a front endpoint: it must be resolved
+        # directly, like the profile's own server address.
+        self.assertIn('extra["server"].toString()', builder)
+        self.assertIn('status->domainListDNSDirect += "full:" + extraServer', builder)
+
+    def test_ssh_2a_gui_http_proxy(self) -> None:
+        # The editor offers HTTP proxy as transport index 2 (0 Direct,
+        # 1 SSL (SNI)) with a proxy field group shown only for it, and
+        # clears the proxy fields when the user switches away — same
+        # convention as the TLS fields.
+        ui = (ROOT / "ui" / "edit" / "edit_ssh.ui").read_text(encoding="utf-8")
+        self.assertIn("HTTP proxy", ui)
+        for widget in (
+            "proxy_server",
+            "proxy_port",
+            "proxy_user",
+            "proxy_password",
+            "http_note",
+        ):
+            self.assertIn(f'name="{widget}"', ui, f"edit_ssh.ui must have {widget}")
+        self.assertIn("never put in share links", ui)
+
+        edit = (ROOT / "ui" / "edit" / "edit_ssh.cpp").read_text(encoding="utf-8")
+        self.assertIn('bean->transport_type = "http"', edit)
+        self.assertIn("currentIndex() == 2", edit)
+        self.assertIn("transport_proxy_server", edit)
+        self.assertIn("transport_proxy_port", edit)
+        self.assertIn("transport_proxy_user", edit)
+        self.assertIn("transport_proxy_password", edit)
+
+    def test_ssh_2a_link_round_trip(self) -> None:
+        # ssh://...?transport=http&proxy=host:port[&proxy_user=...]
+        # round-trips; the proxy password is NEVER in links (same rule
+        # as private keys); a proxy without a port defaults to 80.
+        link2bean = (ROOT / "fmt" / "Link2Bean.cpp").read_text(encoding="utf-8")
+        parse = re.search(
+            r"(?ms)SSHBean::TryParseLink\(.*?\n    \}",
+            link2bean,
+        )
+        self.assertIsNotNone(parse, "SSHBean::TryParseLink must exist")
+        body = parse.group(0)
+        self.assertIn('"http"', body)
+        self.assertIn('"proxy"', body)
+        self.assertIn('"proxy_user"', body)
+        self.assertIn("transport_proxy_server", body)
+        self.assertIn("transport_proxy_port", body)
+        self.assertNotIn("transport_proxy_password", body)
+
+        bean2link = (ROOT / "fmt" / "Bean2Link.cpp").read_text(encoding="utf-8")
+        export = re.search(
+            r"(?ms)SSHBean::ToShareLink\(\)(.*?)\n    \}",
+            bean2link,
+        )
+        self.assertIsNotNone(export, "SSHBean::ToShareLink must exist")
+        export_body = export.group(1)
+        self.assertIn('addQueryItem("transport", "http")', export_body)
+        self.assertIn('addQueryItem("proxy",', export_body)
+        self.assertIn('addQueryItem("proxy_user",', export_body)
+        self.assertNotIn(
+            "transport_proxy_password",
+            export_body,
+            "exported ssh:// link must never contain the proxy password",
+        )
+
     def test_query_stats_returns_reset_delta(self) -> None:
         # Regression test (fix/traffic-stats-reset): the GUI's
         # TrafficLooper::update_stats adds the returned value to its

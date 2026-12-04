@@ -283,6 +283,34 @@ namespace WaslaGui_fmt {
             outbound["transport"] = transport;
         }
 
+        // Phase 2a: HTTP proxy (CONNECT) via detour. No `transport`
+        // object and no core change: the stock sing-box `http`
+        // outbound (option/simple.go: DialerOptions + ServerOptions +
+        // username/password) is emitted as an extra outbound;
+        // ConfigBuilder tags it and sets `detour` on this ssh
+        // outbound, so the SSH dial CONNECTs through the proxy.
+        // The ssh outbound's own server/server_port stay the sshd
+        // address — the proxy only forwards to it.
+        if (transport_type == "http") {
+            auto proxyServer = transport_proxy_server.trimmed();
+            if (proxyServer.isEmpty()) {
+                result.error = QObject::tr("HTTP proxy server is empty");
+                return result;
+            }
+            if (transport_proxy_port < 1 || transport_proxy_port > 65535) {
+                result.error = QObject::tr("HTTP proxy port is invalid");
+                return result;
+            }
+            QJsonObject proxy{
+                {"type", "http"},
+                {"server", proxyServer},
+                {"server_port", transport_proxy_port},
+            };
+            if (!transport_proxy_user.isEmpty()) proxy["username"] = transport_proxy_user;
+            if (!transport_proxy_password.isEmpty()) proxy["password"] = transport_proxy_password;
+            result.extra_outbounds.append(proxy);
+        }
+
         result.outbound = outbound;
         return result;
     }

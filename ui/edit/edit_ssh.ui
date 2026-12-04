@@ -175,6 +175,11 @@
        <string>SSL (SNI)</string>
       </property>
      </item>
+     <item>
+      <property name="text">
+       <string>HTTP proxy</string>
+      </property>
+     </item>
     </widget>
    </item>
    <item row="10" column="0">
@@ -229,6 +234,78 @@
      </property>
      <property name="text">
       <string>SSL (SNI) wraps SSH inside TLS to a front server (a TLS terminator in front of sshd — plain sshd cannot do this). uTLS only disguises the outer TLS ClientHello: it hides the SNI/host, not the fact that SSH runs inside the tunnel.</string>
+     </property>
+    </widget>
+   </item>
+   <item row="15" column="0">
+    <widget class="QLabel" name="proxy_server_l">
+     <property name="text">
+      <string>Proxy server</string>
+     </property>
+    </widget>
+   </item>
+   <item row="15" column="1" colspan="2">
+    <widget class="MyLineEdit" name="proxy_server">
+     <property name="placeholderText">
+      <string>e.g. proxy.example.com</string>
+     </property>
+    </widget>
+   </item>
+   <item row="16" column="0">
+    <widget class="QLabel" name="proxy_port_l">
+     <property name="text">
+      <string>Proxy port</string>
+     </property>
+    </widget>
+   </item>
+   <item row="16" column="1" colspan="2">
+    <widget class="QSpinBox" name="proxy_port">
+     <property name="minimum">
+      <number>1</number>
+     </property>
+     <property name="maximum">
+      <number>65535</number>
+     </property>
+     <property name="value">
+      <number>80</number>
+     </property>
+    </widget>
+   </item>
+   <item row="17" column="0">
+    <widget class="QLabel" name="proxy_user_l">
+     <property name="text">
+      <string>Proxy user</string>
+     </property>
+    </widget>
+   </item>
+   <item row="17" column="1" colspan="2">
+    <widget class="MyLineEdit" name="proxy_user">
+     <property name="placeholderText">
+      <string>Optional, for proxies that require auth</string>
+     </property>
+    </widget>
+   </item>
+   <item row="18" column="0">
+    <widget class="QLabel" name="proxy_password_l">
+     <property name="text">
+      <string>Proxy password</string>
+     </property>
+    </widget>
+   </item>
+   <item row="18" column="1" colspan="2">
+    <widget class="MyLineEdit" name="proxy_password">
+     <property name="echoMode">
+      <enum>QLineEdit::Password</enum>
+     </property>
+    </widget>
+   </item>
+   <item row="19" column="0" colspan="3">
+    <widget class="QLabel" name="http_note">
+     <property name="wordWrap">
+      <bool>true</bool>
+     </property>
+     <property name="text">
+      <string>HTTP proxy dials the SSH server through the proxy's CONNECT (stock sing-box http outbound + detour — no extra server setup beyond any CONNECT proxy). The proxy password is never put in share links.</string>
      </property>
     </widget>
    </item>

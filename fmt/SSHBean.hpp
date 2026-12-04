@@ -21,12 +21,22 @@ namespace WaslaGui_fmt {
         // Phase 2b transport (TLS/SNI). transport_type "" == direct
         // (stock behavior, no `transport` object emitted). "tls" wraps
         // the SSH handshake in TLS to the front (serverAddress).
-        // Later phases add "http"/"payload"/"ws"/"wss"/"tls+payload".
+        // Later phases add "payload"/"ws"/"wss"/"tls+payload".
         QString transport_type = "";
         QString transport_sni = "";
         bool transport_insecure = false;
         QString transport_alpn = "";
         QString transport_utls_fingerprint = "";
+
+        // Phase 2a transport (HTTP proxy / CONNECT). transport_type
+        // "http" dials the sshd through a stock sing-box `http`
+        // outbound (CONNECT, with proxy auth) via `detour` — no core
+        // change, no `transport` object. The proxy is the front
+        // endpoint; serverAddress/serverPort stay the sshd address.
+        QString transport_proxy_server = "";
+        int transport_proxy_port = 80;
+        QString transport_proxy_user = "";
+        QString transport_proxy_password = "";
 
         SSHBean() : AbstractBean(0) {
             // SSH default port, not the AbstractBean default (1080).
@@ -44,6 +54,10 @@ namespace WaslaGui_fmt {
             _add(new configItem("transport_insecure", &transport_insecure, itemType::boolean));
             _add(new configItem("transport_alpn", &transport_alpn, itemType::string));
             _add(new configItem("transport_utls_fingerprint", &transport_utls_fingerprint, itemType::string));
+            _add(new configItem("transport_proxy_server", &transport_proxy_server, itemType::string));
+            _add(new configItem("transport_proxy_port", &transport_proxy_port, itemType::integer));
+            _add(new configItem("transport_proxy_user", &transport_proxy_user, itemType::string));
+            _add(new configItem("transport_proxy_password", &transport_proxy_password, itemType::string));
         };
 
         QString DisplayType() override { return "SSH"; };
