@@ -17,16 +17,27 @@
 #include "3rdparty/qv2ray/v2/ui/widgets/editors/w_JsonEditor.hpp"
 #include "main/GuiUtils.hpp"
 
+#include <QGuiApplication>
 #include <QInputDialog>
+#include <QScreen>
+#include <QTimer>
 
-#define ADJUST_SIZE runOnUiThread([=] { adjustSize(); adjustPosition(mainwindow); }, this);
+#define ADJUST_SIZE runOnUiThread([=] { resizeToContent(); }, this);
 #define LOAD_TYPE(a) ui->type->addItem(WaslaGui::ProfileManager::NewProxyEntity(a)->bean->DisplayType(), a);
 
 DialogEditProfile::DialogEditProfile(const QString &_type, int profileOrGroupId, QWidget *parent)
     : QDialog(parent), ui(new Ui::DialogEditProfile) {
     // setup UI
     ui->setupUi(this);
-    ui->dialog_layout->setAlignment(ui->left, Qt::AlignTop);
+    // No alignment is set on the left column on purpose: the old
+    // call passed the inner layout (ui->left) to the QLayout*
+    // overload, which never matches a QWidgetItem, so it was a
+    // no-op and the column was centred — when the dialog was taller
+    // than its content the leftover space showed as a blank area
+    // above Common. And an aligned item keeps its sizeHint height
+    // instead of stretching, which would pin the scroll area to
+    // ~408px; unstretched it fills the dialog and the content
+    // inside it is top-aligned.
 
     // network changed
     network_title_base = ui->network_box->title();
@@ -133,11 +144,62 @@ DialogEditProfile::DialogEditProfile(const QString &_type, int profileOrGroupId,
         this->ent = WaslaGui::profileManager->GetProfile(profileOrGroupId);
         if (this->ent == nullptr) return;
         this->type = ent->type;
-        ui->type->setVisible(false);
-        ui->type_l->setVisible(false);
+        // Show the type as a read-only display instead of hiding
+        // it: hiding the combo left the Common grid's first column
+        // blank (no Type label, no value next to Name).
+        ui->type->addItem(ent->bean->DisplayType(), ent->type);
+        ui->type->setCurrentIndex(0);
+        ui->type->setEnabled(false);
     }
 
     typeSelected(this->type);
+}
+
+void DialogEditProfile::resizeToContent() {
+    applyContentSize();
+    // Nested sizeHints only settle on the next event loop (hiding a
+    // transport's fields posts layout requests the inner editor
+    // processes after this returns), so re-check once after it
+    // runs — otherwise the dialog keeps its old height and the
+    // leftover space stays. Guarded so only one deferred pass is
+    // ever queued; the deferred pass does not schedule another.
+    if (!m_resizeScheduled) {
+        m_resizeScheduled = true;
+        QTimer::singleShot(0, this, [=] {
+            m_resizeScheduled = false;
+            applyContentSize();
+        });
+    }
+}
+
+void DialogEditProfile::applyContentSize() {
+    // Force the content layouts to recompute first: after a section
+    // is collapsed or the transport changes, the widgets are hidden
+    // but the cached sizeHint is still the old (taller) one until
+    // the layout runs again. The inner editor caches its own
+    // sizeHint, so activating only the outer layout still reads the
+    // stale value — clear it and activate from the inside out.
+    if (innerWidget) {
+        innerWidget->updateGeometry();
+        if (auto *innerLayout = innerWidget->layout()) innerLayout->activate();
+    }
+    if (auto *beanLayout = ui->bean->layout()) beanLayout->activate();
+    ui->left->activate();
+    adjustSize();
+    // The scroll area's sizeHint caps itself well below the full
+    // content height, so grow the dialog to the content column's
+    // height explicitly (the layout only ever shrinks it via
+    // adjustSize, never past the content). The left column scrolls
+    // past the screen height, so OK/Cancel stay reachable even for
+    // the tallest content (e.g. the SSH payload editor).
+    int want = ui->left_w->sizeHint().height();
+    int have = ui->left_scroll->height();
+    if (want > have) resize(width(), height() + (want - have));
+    if (auto *screen = QGuiApplication::primaryScreen()) {
+        auto avail = screen->availableGeometry();
+        if (height() > avail.height()) resize(width(), avail.height());
+    }
+    adjustPosition(mainwindow);
 }
 
 DialogEditProfile::~DialogEditProfile() {

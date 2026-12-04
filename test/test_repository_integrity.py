@@ -948,6 +948,62 @@ class RepositoryIntegrityTests(unittest.TestCase):
         self.assertNotIn("[split]", table, "the engine has no [split] placeholder")
         self.assertNotIn("[instant_split]", table)
 
+        # Layout fix (2026-12-04): the edit dialog must size to its
+        # content, shrink when a section collapses or the transport
+        # changes, and never be taller than the screen — collapsing
+        # a section used to leave a blank area above Common.
+        dialog_ui = (ROOT / "ui" / "edit" / "dialog_edit_profile.ui").read_text(encoding="utf-8")
+        self.assertIn('class="QScrollArea"', dialog_ui, "the left column must scroll when taller than the screen")
+        self.assertIn('name="left_scroll"', dialog_ui)
+        self.assertIn('name="widgetResizable"', dialog_ui)
+        dialog = (ROOT / "ui" / "edit" / "dialog_edit_profile.cpp").read_text(encoding="utf-8")
+        # The old setAlignment call passed the inner layout, which
+        # never matches a QWidgetItem — a no-op that left the column
+        # centred, so leftover space showed as a blank above Common.
+        # No alignment may be set on the scroll area either: an
+        # aligned item keeps its sizeHint height instead of
+        # stretching to fill the dialog.
+        self.assertNotIn("setAlignment(ui->left, Qt::AlignTop)", dialog)
+        self.assertNotIn("setAlignment(ui->left_scroll", dialog)
+        # An existing profile shows its type as a read-only display,
+        # not a blank grid cell.
+        self.assertIn("ui->type->setEnabled(false)", dialog)
+        self.assertNotIn("ui->type->setVisible(false)", dialog)
+        self.assertNotIn("ui->type_l->setVisible(false)", dialog)
+        # The dialog sizes to its content, capped to the screen.
+        # (The scroll area's sizeHint caps itself below the full
+        # content height, so the height comes from the column.)
+        self.assertIn("void DialogEditProfile::resizeToContent()", dialog)
+        self.assertIn("ui->left_w->sizeHint()", dialog)
+        self.assertIn("availableGeometry()", dialog)
+        # The layout must be forced to recompute before the sizeHint
+        # is read: after a collapse/transport change the cached
+        # sizeHint is still the old taller one, so the dialog would
+        # keep its old height and the leftover space would stay.
+        # The inner editor caches its own sizeHint, so it must be
+        # cleared and activated from the inside out.
+        self.assertIn("ui->left->activate()", dialog)
+        self.assertIn("innerWidget->updateGeometry()", dialog)
+        self.assertIn("innerLayout->activate()", dialog)
+        # Nested sizeHints only settle on the next event loop, so
+        # the sizing is re-checked once after it runs.
+        self.assertIn("QTimer::singleShot(0, this", dialog)
+        self.assertIn("m_resizeScheduled", dialog)
+        # The Custom Config box must not stretch vertically like its
+        # sibling (Maximum): when the dialog is taller than the
+        # content it would otherwise balloon and spread the layout.
+        ui_text = (ROOT / "ui" / "edit" / "dialog_edit_profile.ui").read_text(encoding="utf-8")
+        m = re.search(r'name="custom_global_box".*?vsizetype="(\w+)"', ui_text, re.S)
+        self.assertIsNotNone(m, "custom_global_box has a sizePolicy")
+        self.assertEqual(m.group(1), "Maximum")
+        # The SSH editor re-sizes the dialog after every visibility
+        # change (section toggles, transport switch, auth change):
+        # 1 definition + 4 call sites, asking the dialog to resize
+        # (it owns the sizing, invoked by name).
+        self.assertIn("void EditSSH::resizeDialogToContent()", edit)
+        self.assertGreaterEqual(edit.count("resizeDialogToContent()"), 5)
+        self.assertIn('invokeMethod(dlg, "resizeToContent"', edit)
+
     def test_ssh_2c_link_round_trip(self) -> None:
         # ssh://...?transport=payload&payload=<URL-encoded template>
         # &proxy=host:port&ssh_host=&ssh_port=[&check_response=0]
