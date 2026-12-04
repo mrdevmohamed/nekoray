@@ -67,38 +67,42 @@ void EditSSH::updateAuthFields() {
 
 void EditSSH::updateTransportFields() {
     // Combo index: 0 Direct, 1 SSL (SNI), 2 HTTP proxy, 3 Custom
-    // payload. The TLS group is the 2b set, the proxy group is the
-    // 2a set, the payload group is the 2c set.
+    // payload, 4 WebSocket, 5 WebSocket (TLS). The TLS group is the
+    // 2b set (also used by WSS, on top of the WS upgrade), the proxy
+    // group is the 2a set, the payload group is the 2c set, the WS
+    // group is the 2d set.
     auto isTls = ui->transport->currentIndex() == 1;
     auto isHttp = ui->transport->currentIndex() == 2;
     auto isPayload = ui->transport->currentIndex() == 3;
+    auto isWs = ui->transport->currentIndex() == 4 || ui->transport->currentIndex() == 5;
+    auto isWss = ui->transport->currentIndex() == 5;
 
-    ui->sni_l->setVisible(isTls);
-    ui->sni->setVisible(isTls);
-    ui->insecure->setVisible(isTls);
-    ui->alpn_l->setVisible(isTls);
-    ui->alpn->setVisible(isTls);
-    ui->utls_l->setVisible(isTls);
-    ui->utlsFingerprint->setVisible(isTls);
+    ui->sni_l->setVisible(isTls || isWss);
+    ui->sni->setVisible(isTls || isWss);
+    ui->insecure->setVisible(isTls || isWss);
+    ui->alpn_l->setVisible(isTls || isWss);
+    ui->alpn->setVisible(isTls || isWss);
+    ui->utls_l->setVisible(isTls || isWss);
+    ui->utlsFingerprint->setVisible(isTls || isWss);
     ui->tls_note->setVisible(isTls);
 
     // The 2a proxy server/port widgets double as the front-endpoint
-    // display in payload mode: the front proxy IS the profile
+    // display in payload and WS modes: the front IS the profile
     // Address/Port (the TCP dial target), so the widgets mirror the
     // dialog's live address/port there and are disabled — editing
     // the front happens in the profile Address/Port fields, the
     // single source of truth. In HTTP-proxy mode they are the
     // editable proxy fields, as before, restored from the bean so
     // flipping the transport combo mid-edit never loses them.
-    ui->proxy_server_l->setVisible(isHttp || isPayload);
-    ui->proxy_server->setVisible(isHttp || isPayload);
-    ui->proxy_port_l->setVisible(isHttp || isPayload);
-    ui->proxy_port->setVisible(isHttp || isPayload);
-    ui->proxy_server->setEnabled(!isPayload);
-    ui->proxy_port->setEnabled(!isPayload);
+    ui->proxy_server_l->setVisible(isHttp || isPayload || isWs);
+    ui->proxy_server->setVisible(isHttp || isPayload || isWs);
+    ui->proxy_port_l->setVisible(isHttp || isPayload || isWs);
+    ui->proxy_port->setVisible(isHttp || isPayload || isWs);
+    ui->proxy_server->setEnabled(!isPayload && !isWs);
+    ui->proxy_port->setEnabled(!isPayload && !isWs);
     if (ent) {
         auto bean = ent->SSHBean();
-        if (isPayload) {
+        if (isPayload || isWs) {
             // The dialog sets its address field after onStart, so
             // prefer its live value and fall back to the bean.
             auto frontHost = get_edit_text_serverAddress ? get_edit_text_serverAddress() : QString();
@@ -123,12 +127,23 @@ void EditSSH::updateTransportFields() {
     ui->payload_l->setVisible(isPayload);
     ui->payload->setVisible(isPayload);
     ui->payload_legend->setVisible(isPayload);
-    ui->ssh_host_l->setVisible(isPayload);
-    ui->ssh_host->setVisible(isPayload);
-    ui->ssh_port_l->setVisible(isPayload);
-    ui->ssh_port->setVisible(isPayload);
+    // The real sshd host/port belong to both payload and WS modes:
+    // in both, the front endpoint and the sshd can be different
+    // hosts (empty host = front host, port defaults to 22).
+    ui->ssh_host_l->setVisible(isPayload || isWs);
+    ui->ssh_host->setVisible(isPayload || isWs);
+    ui->ssh_port_l->setVisible(isPayload || isWs);
+    ui->ssh_port->setVisible(isPayload || isWs);
     ui->check_response->setVisible(isPayload);
     ui->payload_note->setVisible(isPayload);
+
+    ui->ws_path_l->setVisible(isWs);
+    ui->ws_path->setVisible(isWs);
+    ui->ws_host_l->setVisible(isWs);
+    ui->ws_host->setVisible(isWs);
+    ui->ws_headers_l->setVisible(isWs);
+    ui->ws_headers->setVisible(isWs);
+    ui->ws_note->setVisible(isWs);
 }
 
 void EditSSH::onStart(std::shared_ptr<WaslaGui::ProxyEntity> _ent) {
@@ -167,8 +182,12 @@ void EditSSH::onStart(std::shared_ptr<WaslaGui::ProxyEntity> _ent) {
     ui->ssh_host->setText(bean->transport_ssh_host);
     ui->ssh_port->setValue(bean->transport_ssh_port > 0 ? bean->transport_ssh_port : 22);
     ui->check_response->setChecked(bean->transport_check_response);
+    ui->ws_path->setText(bean->transport_ws_path.isEmpty() ? "/" : bean->transport_ws_path);
+    ui->ws_host->setText(bean->transport_ws_host);
+    ui->ws_headers->setPlainText(bean->transport_ws_headers);
     ui->transport->setCurrentIndex(bean->transport_type == "tls" ? 1 : bean->transport_type == "http" ? 2
-                                  : bean->transport_type == "payload" ? 3
+                                  : bean->transport_type == "payload" ? 3 : bean->transport_type == "ws" ? 4
+                                  : bean->transport_type == "wss" ? 5
                                                                       : 0);
     updateTransportFields();
 }
@@ -199,6 +218,9 @@ bool EditSSH::onEnd() {
         bean->transport_ssh_host.clear();
         bean->transport_ssh_port = 22;
         bean->transport_check_response = true;
+        bean->transport_ws_path = "/";
+        bean->transport_ws_host.clear();
+        bean->transport_ws_headers.clear();
     } else if (ui->transport->currentIndex() == 2) {
         bean->transport_type = "http";
         bean->transport_proxy_server = ui->proxy_server->text().trimmed();
@@ -213,6 +235,9 @@ bool EditSSH::onEnd() {
         bean->transport_ssh_host.clear();
         bean->transport_ssh_port = 22;
         bean->transport_check_response = true;
+        bean->transport_ws_path = "/";
+        bean->transport_ws_host.clear();
+        bean->transport_ws_headers.clear();
     } else if (ui->transport->currentIndex() == 3) {
         // Phase 2c: the front proxy is the profile Address/Port
         // (serverAddress/serverPort, saved by the dialog) — the
@@ -231,6 +256,41 @@ bool EditSSH::onEnd() {
         bean->transport_proxy_port = 80;
         bean->transport_proxy_user.clear();
         bean->transport_proxy_password.clear();
+        bean->transport_ws_path = "/";
+        bean->transport_ws_host.clear();
+        bean->transport_ws_headers.clear();
+    } else if (ui->transport->currentIndex() == 4 || ui->transport->currentIndex() == 5) {
+        // Phase 2d: the front WS endpoint is the profile
+        // Address/Port (serverAddress/serverPort, saved by the
+        // dialog) — the proxy_server/proxy_port widgets are only a
+        // read-only mirror of it in this mode, so they are NOT
+        // saved here. Plain ws clears the TLS fields; wss keeps
+        // them (the TLS wrap applies on top of the WS upgrade).
+        auto isWss = ui->transport->currentIndex() == 5;
+        bean->transport_type = isWss ? "wss" : "ws";
+        bean->transport_ws_path = ui->ws_path->text().trimmed();
+        if (bean->transport_ws_path.isEmpty()) bean->transport_ws_path = "/";
+        bean->transport_ws_host = ui->ws_host->text().trimmed();
+        bean->transport_ws_headers = ui->ws_headers->toPlainText().trimmed();
+        bean->transport_ssh_host = ui->ssh_host->text().trimmed();
+        bean->transport_ssh_port = ui->ssh_port->value();
+        bean->transport_check_response = true;
+        if (isWss) {
+            bean->transport_sni = ui->sni->text().trimmed();
+            bean->transport_insecure = ui->insecure->isChecked();
+            bean->transport_alpn = ui->alpn->text().trimmed();
+            bean->transport_utls_fingerprint = ui->utlsFingerprint->currentText();
+        } else {
+            bean->transport_sni.clear();
+            bean->transport_insecure = false;
+            bean->transport_alpn.clear();
+            bean->transport_utls_fingerprint.clear();
+        }
+        bean->transport_proxy_server.clear();
+        bean->transport_proxy_port = 80;
+        bean->transport_proxy_user.clear();
+        bean->transport_proxy_password.clear();
+        bean->transport_payload.clear();
     } else {
         bean->transport_type.clear();
         bean->transport_sni.clear();
@@ -245,6 +305,9 @@ bool EditSSH::onEnd() {
         bean->transport_ssh_host.clear();
         bean->transport_ssh_port = 22;
         bean->transport_check_response = true;
+        bean->transport_ws_path = "/";
+        bean->transport_ws_host.clear();
+        bean->transport_ws_headers.clear();
     }
 
     // Only keep the fields that belong to the selected auth method, so a

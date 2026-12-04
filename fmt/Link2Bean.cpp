@@ -329,6 +329,26 @@ namespace WaslaGui_fmt {
             transport_ssh_port = sshPort > 0 ? sshPort : 22;
             auto check = GetQueryValue(query, "check_response", "");
             transport_check_response = check.isEmpty() || QStringList{"1", "true"}.contains(check);
+        } else if (transport == "ws" || transport == "wss") {
+            // Phase 2d: transport=ws|wss&path=/...&host=<WS Host
+            // header>[&sni=...&insecure=1&alpn=...&utls=... for wss]
+            // [&ssh_host=&ssh_port=]. The authority is the front
+            // WS endpoint; the sshd defaults to front host / 22.
+            // Extra ws_headers are not in links — they are set in
+            // the editor. Private keys are NEVER in links.
+            transport_type = transport;
+            auto path = GetQueryValue(query, "path", "");
+            transport_ws_path = path.isEmpty() ? "/" : path;
+            transport_ws_host = GetQueryValue(query, "host", "");
+            transport_ssh_host = GetQueryValue(query, "ssh_host", "");
+            auto sshPort = GetQueryValue(query, "ssh_port", "").toInt();
+            transport_ssh_port = sshPort > 0 ? sshPort : 22;
+            if (transport == "wss") {
+                transport_sni = GetQueryValue(query, "sni", "");
+                transport_insecure = QStringList{"1", "true"}.contains(GetQueryValue(query, "insecure", ""));
+                transport_alpn = GetQueryValue(query, "alpn", "");
+                transport_utls_fingerprint = GetQueryValue(query, "utls", "");
+            }
         }
 
         auth_method = auth_Password;

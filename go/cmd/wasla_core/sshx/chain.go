@@ -69,6 +69,17 @@ func buildChain(ctx context.Context, logger log.ContextLogger, base N.Dialer, se
 		// front proxy (payload.go). No TLS/WS link in this mode —
 		// tls+payload (2e) composes TLS + payload.
 		links = append(links, payloadLink(ctx, logger, serverAddr, transport))
+	case TransportWS, TransportWSS:
+		// Phase 2d: WS upgrade (plain ws, or wss = WS over TLS)
+		// to the front WS endpoint (websocket.go). The WS client
+		// itself does the TLS wrap for wss — there is no separate
+		// TLS link in this mode. Chain order stays fixed (TLS
+		// first, then WS, then payload); 2e is tls+payload = TLS
+		// link + payload link.
+		if err := validateWSOptions(transport); err != nil {
+			return nil, err
+		}
+		links = append(links, wsLink(ctx, logger, serverAddr, transport))
 	}
 	return applyChain(ctx, base, links)
 }

@@ -225,6 +225,25 @@ namespace WaslaGui_fmt {
             if (transport_ssh_port > 0) q.addQueryItem("ssh_port", QString::number(transport_ssh_port));
             if (!transport_check_response) q.addQueryItem("check_response", "0");
             url.setQuery(q);
+        } else if (transport_type == "ws" || transport_type == "wss") {
+            // Phase 2d: transport=ws|wss&path=/...&host=<WS Host
+            // header>[&sni=...&insecure=1&alpn=...&utls=... for wss]
+            // [&ssh_host=&ssh_port=]. Extra ws_headers are not in
+            // links — they are set in the editor. Private keys are
+            // NEVER in links.
+            QUrlQuery q;
+            q.addQueryItem("transport", transport_type);
+            if (!transport_ws_path.trimmed().isEmpty()) q.addQueryItem("path", transport_ws_path.trimmed());
+            if (!transport_ws_host.trimmed().isEmpty()) q.addQueryItem("host", transport_ws_host.trimmed());
+            if (!transport_ssh_host.trimmed().isEmpty()) q.addQueryItem("ssh_host", transport_ssh_host.trimmed());
+            if (transport_ssh_port > 0 && transport_ssh_port != 22) q.addQueryItem("ssh_port", QString::number(transport_ssh_port));
+            if (transport_type == "wss") {
+                if (!transport_sni.trimmed().isEmpty()) q.addQueryItem("sni", transport_sni.trimmed());
+                if (transport_insecure) q.addQueryItem("insecure", "1");
+                if (!transport_alpn.trimmed().isEmpty()) q.addQueryItem("alpn", transport_alpn.trimmed());
+                if (!transport_utls_fingerprint.isEmpty()) q.addQueryItem("utls", transport_utls_fingerprint);
+            }
+            url.setQuery(q);
         }
         if (!name.isEmpty()) url.setFragment(name);
         return url.toString(QUrl::FullyEncoded);

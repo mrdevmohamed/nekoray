@@ -428,6 +428,9 @@ class RepositoryIntegrityTests(unittest.TestCase):
         # NOTE (Phase 2c): "Custom payload" is now a transport entry
         # too — the 2c test below owns that assertion; this test only
         # pins the 2b TLS half.
+        # NOTE (Phase 2d): "WebSocket" / "WebSocket (TLS)" are now
+        # transport entries too — the 2d test below owns that
+        # assertion; the old assertNotIn("WebSocket") is gone.
         bean = (ROOT / "fmt" / "SSHBean.hpp").read_text(encoding="utf-8")
         for field in (
             "transport_type",
@@ -440,7 +443,6 @@ class RepositoryIntegrityTests(unittest.TestCase):
 
         ui = (ROOT / "ui" / "edit" / "edit_ssh.ui").read_text(encoding="utf-8")
         self.assertIn("SSL (SNI)", ui)
-        self.assertNotIn("WebSocket", ui)
         self.assertIn("not the fact that SSH runs inside", ui)
 
         edit = (ROOT / "ui" / "edit" / "edit_ssh.cpp").read_text(encoding="utf-8")
@@ -699,7 +701,10 @@ class RepositoryIntegrityTests(unittest.TestCase):
         self.assertIn("resolveSSHHost", options)
         self.assertIn("resolveSSHPort", options)
         self.assertIn("responseCheckEnabled", options)
-        self.assertIn("TransportDirect, TransportTLS, TransportPayload:", options)
+        # NOTE (Phase 2d): ws/wss joined the accepted list — the
+        # 2c-era assertion pinned the three-type list; the 2d test
+        # below owns the full list.
+        self.assertIn("TransportDirect, TransportTLS, TransportPayload, TransportWS, TransportWSS:", options)
         # The SSH host-verification name is the real sshd host, not
         # the dialled front.
         outbound = (ROOT / "go" / "cmd" / "wasla_core" / "sshx" / "outbound.go").read_text(
@@ -867,6 +872,232 @@ class RepositoryIntegrityTests(unittest.TestCase):
         self.assertIn('addQueryItem("ssh_port",', export_body)
         self.assertIn('addQueryItem("check_response",', export_body)
         for leaked in ("private_key", "private_key_path", "passphrase", "transport_proxy_password"):
+            self.assertNotIn(
+                leaked,
+                export_body,
+                f"exported ssh:// link must never contain {leaked}",
+            )
+
+    def test_ssh_2d_ws_chain_link(self) -> None:
+        # Phase 2d: one chain link (websocket.go) reuses sing-box's
+        # own v2raywebsocket client — NewClient(ctx, dialer,
+        # serverAddr, V2RayWebsocketOptions{Path, Headers},
+        # tlsConfig) — whose DialContext() net.Conn IS the WS stream.
+        # ws passes a nil TLS config; wss builds one with the same
+        # common/tls stack 2b uses (SNI defaults to the front host).
+        # MaxEarlyData is NOT needed for SSH and stays unset. Chain
+        # order stays fixed (TLS first, then WS, then payload); the
+        # outbound/connect() path is untouched.
+        ws = (ROOT / "go" / "cmd" / "wasla_core" / "sshx" / "websocket.go").read_text(
+            encoding="utf-8"
+        )
+        self.assertTrue((ROOT / "go" / "cmd" / "wasla_core" / "sshx" / "websocket.go").is_file())
+        for marker in (
+            "v2raywebsocket.NewClient",
+            "V2RayWebsocketOptions",
+            "buildWSOptions",
+            "validateWSOptions",
+            "wsLink",
+            "tls.NewClientWithOptions",
+            "buildTLSOptions",
+            "resolveSNI",
+            "MaxEarlyData",
+        ):
+            self.assertIn(marker, ws, f"websocket.go must contain {marker}")
+        self.assertIn('"Host"', ws)
+        # Path defaults to "/" and Host to the front host; a path
+        # without a leading slash and a non-bare Host are rejected.
+        self.assertIn('path = "/"', ws)
+        self.assertIn("must start with", ws)
+        self.assertIn("must be a bare host", ws)
+
+        chain = (ROOT / "go" / "cmd" / "wasla_core" / "sshx" / "chain.go").read_text(
+            encoding="utf-8"
+        )
+        self.assertIn("TransportWS, TransportWSS:", chain)
+        self.assertIn("wsLink(ctx, logger, serverAddr, transport)", chain)
+        self.assertIn("validateWSOptions(transport)", chain)
+
+        options = (ROOT / "go" / "cmd" / "wasla_core" / "sshx" / "options.go").read_text(
+            encoding="utf-8"
+        )
+        self.assertIn("TransportDirect, TransportTLS, TransportPayload, TransportWS, TransportWSS:", options)
+        # Only http and tls+payload are still unimplemented now.
+        self.assertIn("TransportHTTP, TransportTLSPayload:", options)
+        self.assertNotIn("TransportWS, TransportWSS, TransportTLSPayload:", options)
+
+    def test_ssh_2d_bridge(self) -> None:
+        # Phase 2d: the reference WS->TCP bridge (tools/ws-ssh-bridge/)
+        # is a standalone Go program with its own go.mod — NOT built
+        # as part of wasla_core or the GUI build. It upgrades
+        # GET <path> to WebSocket and pipes BINARY frames to sshd
+        # (plain sshd cannot speak WS); a wrong path gets a 404 and
+        # no upgrade. It uses github.com/coder/websocket v1.8.14 —
+        # already in wasla_core's module graph — not a new WS lib.
+        bridge = ROOT / "tools" / "ws-ssh-bridge"
+        self.assertTrue((bridge / "main.go").is_file(), "bridge main.go must exist")
+        self.assertTrue((bridge / "go.mod").is_file(), "bridge must have its own go.mod")
+        self.assertTrue((bridge / "go.sum").is_file(), "bridge go.mod must be locked with a go.sum")
+        self.assertTrue((bridge / "README.md").is_file(), "bridge must document how to run it")
+        gomod = (bridge / "go.mod").read_text(encoding="utf-8")
+        self.assertIn("module ws-ssh-bridge", gomod)
+        self.assertIn("github.com/coder/websocket v1.8.14", gomod)
+        main = (bridge / "main.go").read_text(encoding="utf-8")
+        for marker in (
+            "websocket.Accept",
+            "websocket.MessageBinary",
+            "--listen",
+            "--path",
+            "--ssh",
+            "http.NotFound",
+            "binary frames only",
+        ):
+            self.assertIn(marker, main, f"bridge main.go must contain {marker}")
+        self.assertIn("InsecureSkipVerify", main)
+        readme = (bridge / "README.md").read_text(encoding="utf-8")
+        for marker in (
+            "go build -o ws-ssh-bridge .",
+            "Cloudflare Tunnel",
+            "WebSocket (TLS)",
+        ):
+            self.assertIn(marker, readme, f"bridge README must mention {marker}")
+        # The bridge must NOT be wired into the wasla_core or GUI
+        # builds.
+        self.assertNotIn("ws-ssh-bridge", (ROOT / "CMakeLists.txt").read_text(encoding="utf-8"))
+        core = (ROOT / "go" / "cmd" / "wasla_core" / "core.go").read_text(encoding="utf-8")
+        self.assertNotIn("ws-ssh-bridge", core)
+
+    def test_ssh_2d_gui_ws(self) -> None:
+        # Phase 2d: the editor offers WebSocket as transport index 4
+        # and WebSocket (TLS) as 5 (0 Direct, 1 SSL (SNI), 2 HTTP
+        # proxy, 3 Custom payload) with path + Host header + extra
+        # headers fields; wss reuses the 2b TLS field group. The
+        # front endpoint is the profile Address/Port (shown disabled
+        # in the proxy fields, like payload mode), and the real sshd
+        # host/port fields are shared with payload mode. The bean
+        # persists the ws fields and clears them on switch-away.
+        bean = (ROOT / "fmt" / "SSHBean.hpp").read_text(encoding="utf-8")
+        for field in (
+            "transport_ws_path",
+            "transport_ws_host",
+            "transport_ws_headers",
+        ):
+            self.assertIn(field, bean, f"SSHBean must persist {field}")
+        self.assertIn(
+            '"transport_ws_path", &transport_ws_path, itemType::string',
+            bean,
+        )
+        self.assertIn('QString transport_ws_path = "/";', bean)
+
+        ui = (ROOT / "ui" / "edit" / "edit_ssh.ui").read_text(encoding="utf-8")
+        self.assertIn("WebSocket", ui)
+        self.assertIn("WebSocket (TLS)", ui)
+        for widget in ("ws_path", "ws_host", "ws_headers", "ws_note"):
+            self.assertIn(f'name="{widget}"', ui, f"edit_ssh.ui must have {widget}")
+        self.assertIn("tools/ws-ssh-bridge/", ui)
+
+        edit = (ROOT / "ui" / "edit" / "edit_ssh.cpp").read_text(encoding="utf-8")
+        self.assertIn('isWss ? "wss" : "ws"', edit)
+        self.assertIn('"ws"', edit)
+        self.assertIn("currentIndex() == 4", edit)
+        self.assertIn("currentIndex() == 5", edit)
+        self.assertIn("transport_ws_path", edit)
+        self.assertIn("transport_ws_host", edit)
+        self.assertIn("transport_ws_headers", edit)
+
+        box = (ROOT / "fmt" / "Bean2CoreObj_box.cpp").read_text(encoding="utf-8")
+        emit = re.search(
+            r"(?ms)SSHBean::BuildCoreObjSingBox\(\)(.*?)\n    \}\n\}",
+            box,
+        )
+        self.assertIsNotNone(emit, "SSHBean::BuildCoreObjSingBox must exist")
+        body = emit.group(1)
+        self.assertIn('transport_type == "ws" || transport_type == "wss"', body)
+        self.assertIn('{"type", transport_type}', body)
+        self.assertIn('"ws_path"', body)
+        self.assertIn('"ws_host"', body)
+        self.assertIn('"ws_headers"', body)
+
+    def test_ssh_2d_ws_config_samples(self) -> None:
+        # The sample configs are exactly what the bean emits for a
+        # ws profile (bridge on 18083, sshd on 2222) and a wss
+        # profile (TLS front on 18443, sshd on 2222); `wasla_core
+        # check` validates them against the real sing-box parser
+        # (see verification notes).
+        import json
+
+        ws_sample = json.loads(
+            (ROOT / "test" / "ssh-ws-outbound-sample.json").read_text(
+                encoding="utf-8"
+            )
+        )
+        ssh = next(o for o in ws_sample["outbounds"] if o["type"] == "ssh")
+        self.assertEqual(ssh["server"], "127.0.0.1")
+        self.assertEqual(ssh["server_port"], 18083)
+        transport = ssh["transport"]
+        self.assertEqual(transport["type"], "ws")
+        self.assertEqual(transport["ws_path"], "/ws")
+        self.assertEqual(transport["ws_host"], "127.0.0.1")
+        self.assertEqual(transport["ws_headers"], {"User-Agent": "Wasla/2.0"})
+        self.assertEqual(transport["ssh_host"], "127.0.0.1")
+        self.assertEqual(transport["ssh_port"], 2222)
+
+        wss_sample = json.loads(
+            (ROOT / "test" / "ssh-wss-outbound-sample.json").read_text(
+                encoding="utf-8"
+            )
+        )
+        ssh = next(o for o in wss_sample["outbounds"] if o["type"] == "ssh")
+        self.assertEqual(ssh["server"], "127.0.0.1")
+        self.assertEqual(ssh["server_port"], 18443)
+        transport = ssh["transport"]
+        self.assertEqual(transport["type"], "wss")
+        self.assertEqual(transport["ws_path"], "/")
+        self.assertEqual(transport["sni"], "localhost")
+        self.assertTrue(transport["insecure"])
+        self.assertEqual(transport["alpn"], ["h2", "http/1.1"])
+        self.assertEqual(transport["utls_fingerprint"], "chrome")
+        self.assertEqual(transport["ssh_host"], "127.0.0.1")
+        self.assertEqual(transport["ssh_port"], 2222)
+
+        builder = (ROOT / "db" / "ConfigBuilder.cpp").read_text(
+            encoding="utf-8"
+        )
+        # The real sshd host must be resolved directly for ws/wss
+        # too, not just payload.
+        self.assertIn('transport_type == "ws"', builder)
+        self.assertIn('transport_type == "wss"', builder)
+
+    def test_ssh_2d_link_round_trip(self) -> None:
+        # ssh://...?transport=ws|wss&path=/...&host=<WS Host header>
+        # [&sni=...&insecure=1&alpn=...&utls=... for wss]
+        # [&ssh_host=&ssh_port=] round-trips; extra ws_headers are
+        # not in links (editor-only); private keys are NEVER in links.
+        link2bean = (ROOT / "fmt" / "Link2Bean.cpp").read_text(encoding="utf-8")
+        parse = re.search(
+            r"(?ms)SSHBean::TryParseLink\(.*?\n    \}",
+            link2bean,
+        )
+        self.assertIsNotNone(parse, "SSHBean::TryParseLink must exist")
+        body = parse.group(0)
+        self.assertIn('"ws"', body)
+        self.assertIn('"wss"', body)
+        self.assertIn('"path"', body)
+        self.assertIn('"host"', body)
+        self.assertIn("transport_ws_path", body)
+        self.assertIn("transport_ws_host", body)
+
+        bean2link = (ROOT / "fmt" / "Bean2Link.cpp").read_text(encoding="utf-8")
+        export = re.search(
+            r"(?ms)SSHBean::ToShareLink\(\)(.*?)\n    \}",
+            bean2link,
+        )
+        self.assertIsNotNone(export, "SSHBean::ToShareLink must exist")
+        export_body = export.group(1)
+        self.assertIn('addQueryItem("transport", transport_type)', export_body)
+        self.assertIn('addQueryItem("path",', export_body)
+        self.assertIn('addQueryItem("host",', export_body)
+        for leaked in ("private_key", "private_key_path", "passphrase", "transport_ws_headers"):
             self.assertNotIn(
                 leaked,
                 export_body,
