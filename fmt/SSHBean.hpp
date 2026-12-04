@@ -38,6 +38,22 @@ namespace WaslaGui_fmt {
         QString transport_proxy_user = "";
         QString transport_proxy_password = "";
 
+        // Phase 2c transport (custom payload). transport_type
+        // "payload" dials the FRONT proxy (serverAddress/serverPort
+        // — the profile's Address/Port at the top of the dialog) over
+        // plain TCP, writes transport_payload with substitutions,
+        // validates the proxy's HTTP response (200/101) when
+        // transport_check_response is on, then starts SSH to the real
+        // sshd (transport_ssh_host/transport_ssh_port — empty host
+        // means the front host, port defaults to 22, which is right
+        // for the provider presets where front == sshd host).
+        // The 2a proxy fields are NOT reused here: the front is the
+        // profile address, not a second endpoint.
+        QString transport_payload = "";
+        QString transport_ssh_host = "";
+        int transport_ssh_port = 22;
+        bool transport_check_response = true;
+
         SSHBean() : AbstractBean(0) {
             // SSH default port, not the AbstractBean default (1080).
             serverPort = 22;
@@ -58,6 +74,10 @@ namespace WaslaGui_fmt {
             _add(new configItem("transport_proxy_port", &transport_proxy_port, itemType::integer));
             _add(new configItem("transport_proxy_user", &transport_proxy_user, itemType::string));
             _add(new configItem("transport_proxy_password", &transport_proxy_password, itemType::string));
+            _add(new configItem("transport_payload", &transport_payload, itemType::string));
+            _add(new configItem("transport_ssh_host", &transport_ssh_host, itemType::string));
+            _add(new configItem("transport_ssh_port", &transport_ssh_port, itemType::integer));
+            _add(new configItem("transport_check_response", &transport_check_response, itemType::boolean));
         };
 
         QString DisplayType() override { return "SSH"; };

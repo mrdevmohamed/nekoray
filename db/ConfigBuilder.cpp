@@ -387,6 +387,20 @@ namespace WaslaGui {
                 status->domainListDNSDirect += "full:" + serverAddress;
             }
 
+            // Phase 2c: in payload mode the real sshd is a second
+            // domain (transport_ssh_host) that the payload names —
+            // it must be resolved directly too, like the front
+            // (serverAddress). An empty ssh_host means the front
+            // host, which is already covered above.
+            if (auto sshBean = dynamic_cast<WaslaGui_fmt::SSHBean *>(ent->bean.get())) {
+                if (sshBean->transport_type == "payload") {
+                    auto sshHost = sshBean->transport_ssh_host.trimmed();
+                    if (!sshHost.isEmpty() && !IsIpAddress(sshHost)) {
+                        status->domainListDNSDirect += "full:" + sshHost;
+                    }
+                }
+            }
+
             // Phase 2a: emit each extra outbound with its own tag and
             // detour the main outbound through the first one (the ssh
             // outbound dials the sshd via the http proxy's CONNECT).

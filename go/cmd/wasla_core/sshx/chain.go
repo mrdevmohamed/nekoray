@@ -21,7 +21,7 @@ import (
 // the base dialer, the next wraps the result, and so on, so the
 // dial order is base -> link[0] -> link[1] -> ... -> SSH.
 //
-// FOLLOW-UP CONTRACT for the Phase 2c / 2d agents: to add a hop,
+// FOLLOW-UP CONTRACT for the Phase 2d agent: to add a hop,
 // write one function of this exact shape and append it to the links
 // slice in buildChain — do NOT restructure the outbound or the
 // connect() path:
@@ -64,6 +64,11 @@ func buildChain(ctx context.Context, logger log.ContextLogger, base N.Dialer, se
 		// No links: plain TCP, exactly like stock ssh.
 	case TransportTLS:
 		links = append(links, tlsLink(logger, serverAddr, transport))
+	case TransportPayload:
+		// Phase 2c: raw payload write after TCP connect to the
+		// front proxy (payload.go). No TLS/WS link in this mode —
+		// tls+payload (2e) composes TLS + payload.
+		links = append(links, payloadLink(ctx, logger, serverAddr, transport))
 	}
 	return applyChain(ctx, base, links)
 }

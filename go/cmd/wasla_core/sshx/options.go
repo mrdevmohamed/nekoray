@@ -14,9 +14,9 @@ type Options struct {
 	Transport *TransportOptions `json:"transport,omitempty"`
 }
 
-// Transport type names (design §2). Only `direct` and `tls` are
-// implemented in Phase 2b; the rest are later phases (2c payload,
-// 2d ws/wss, 2e tls+payload) and are rejected with a clear
+// Transport type names (design §2). `direct`, `tls` and `payload`
+// are implemented (Phases 2b, 2c); the rest are later phases (2d
+// ws/wss, 2e tls+payload) and are rejected with a clear
 // "not yet implemented" error rather than silently falling back
 // to direct.
 const (
@@ -34,14 +34,31 @@ const (
 // endpoint we TCP-dial; the real sshd address is the same endpoint in
 // direct and TLS modes (the TLS terminator forwards to sshd), so no
 // separate ssh_host/ssh_port is needed in this phase.
+//
+// Phase 2c (payload) is the exception: the front is an HTTP proxy and
+// the sshd is a different host/port, so the payload template needs the
+// real sshd address for substitution ([host]/[port]/[host_port]) and
+// the SSH handshake needs it as the host-verification name. SSHHost
+// defaults to the front host and SSHPort to 22 when left empty.
 type TransportOptions struct {
-	// Type selects the chain: direct | tls (2b). http, payload,
-	// ws, wss, tls+payload are later phases.
+	// Type selects the chain: direct | tls (2b) | payload (2c).
+	// http, ws, wss, tls+payload are later phases.
 	Type string `json:"type,omitempty"`
 	// Front endpoint for http/tls/ws modes (the thing we TCP-dial).
 	// Unused in 2b: server/server_port already name the front.
 	ProxyServer string `json:"proxy_server,omitempty"`
 	ProxyPort   uint16 `json:"proxy_port,omitempty"`
+	// Real sshd address (Phase 2c payload). Empty SSHHost means the
+	// front host; zero SSHPort means 22.
+	SSHHost string `json:"ssh_host,omitempty"`
+	SSHPort uint16 `json:"ssh_port,omitempty"`
+	// Validate the proxy's HTTP response before starting SSH
+	// (Phase 2c). Nil (absent) means true: accept 200/101, reject
+	// anything else with an error naming the status code. Set
+	// false for front servers that send no response at all (the
+	// tunnel just opens) — otherwise the check would wait for a
+	// response that never comes.
+	CheckResponse *bool `json:"check_response,omitempty"`
 	// TLS SNI (defaults to the front host when empty).
 	SNI string `json:"sni,omitempty"`
 	// TLS ALPN list (single string or list, like stock TLS options).
@@ -73,13 +90,41 @@ func resolvedType(transport *TransportOptions) string {
 // later-phase types as not yet implemented.
 func validateTransport(transport *TransportOptions) error {
 	switch resolvedType(transport) {
-	case TransportDirect, TransportTLS:
+	case TransportDirect, TransportTLS, TransportPayload:
 		return nil
-	case TransportHTTP, TransportPayload, TransportWS, TransportWSS, TransportTLSPayload:
-		return E.New("ssh transport type ", transport.Type, " is not implemented yet (Phase 2b implements direct and tls only)")
+	case TransportHTTP, TransportWS, TransportWSS, TransportTLSPayload:
+		return E.New("ssh transport type ", transport.Type, " is not implemented yet (Phase 2c implements direct, tls and payload)")
 	default:
 		return E.New("unknown ssh transport type: ", transport.Type)
 	}
+}
+
+// resolveSSHHost returns the real sshd host: the configured
+// ssh_host, or the front host when not given (front == sshd for
+// the provider presets, where the proxy and sshd share a host).
+func resolveSSHHost(transport *TransportOptions, serverHost string) string {
+	if transport != nil && transport.SSHHost != "" {
+		return transport.SSHHost
+	}
+	return serverHost
+}
+
+// resolveSSHPort returns the real sshd port: the configured
+// ssh_port, or 22 when not given.
+func resolveSSHPort(transport *TransportOptions) uint16 {
+	if transport != nil && transport.SSHPort != 0 {
+		return transport.SSHPort
+	}
+	return 22
+}
+
+// responseCheckEnabled reports whether the payload response check
+// runs: on unless explicitly disabled (nil/absent means on).
+func responseCheckEnabled(transport *TransportOptions) bool {
+	if transport == nil || transport.CheckResponse == nil {
+		return true
+	}
+	return *transport.CheckResponse
 }
 
 // resolveSNI returns the SNI for the TLS handshake: the configured

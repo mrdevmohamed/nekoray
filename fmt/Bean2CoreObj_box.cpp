@@ -283,6 +283,26 @@ namespace WaslaGui_fmt {
             outbound["transport"] = transport;
         }
 
+        // Phase 2c: custom payload. The outbound's own
+        // server/server_port stay the FRONT proxy (the profile
+        // Address/Port — the TCP dial target); the real sshd lives in
+        // the transport object (ssh_host/ssh_port) for payload
+        // substitution and the SSH host-verification name. An empty
+        // ssh_host means the front host, port 22 — the core resolves
+        // those defaults. check_response is emitted only when off:
+        // the core defaults it to on.
+        if (transport_type == "payload") {
+            if (transport_payload.trimmed().isEmpty()) {
+                result.error = QObject::tr("Custom payload is empty");
+                return result;
+            }
+            QJsonObject transport{{"type", "payload"}, {"payload", transport_payload}};
+            if (!transport_ssh_host.trimmed().isEmpty()) transport["ssh_host"] = transport_ssh_host.trimmed();
+            if (transport_ssh_port > 0 && transport_ssh_port != 22) transport["ssh_port"] = transport_ssh_port;
+            if (!transport_check_response) transport["check_response"] = false;
+            outbound["transport"] = transport;
+        }
+
         // Phase 2a: HTTP proxy (CONNECT) via detour. No `transport`
         // object and no core change: the stock sing-box `http`
         // outbound (option/simple.go: DialerOptions + ServerOptions +
