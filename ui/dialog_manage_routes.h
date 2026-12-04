@@ -7,6 +7,16 @@
 #include "main/WaslaGui.hpp"
 
 QT_BEGIN_NAMESPACE
+class QComboBox;
+class QPushButton;
+class QTableWidget;
+QT_END_NAMESPACE
+
+namespace WaslaGui {
+    class ProxyEntity; // db/ProxyEntity.hpp, included by dialog_manage_routes.cpp
+}
+
+QT_BEGIN_NAMESPACE
 namespace Ui {
     class DialogManageRoutes;
 }
@@ -36,6 +46,23 @@ private:
     Qv2ray::ui::widgets::AutoCompleteTextEdit *directIPTxt;
     Qv2ray::ui::widgets::AutoCompleteTextEdit *blockIPTxt;
     Qv2ray::ui::widgets::AutoCompleteTextEdit *proxyIPTxt;
+    //
+    // Host -> Profile routing table (Phase B): one row per pattern,
+    // profile picker in the second column. Built programmatically in
+    // the constructor into the hostProfileLayout placeholder in the .ui.
+    QTableWidget *hostProfileTable;
+    QPushButton *hostProfileAddBtn;
+    QPushButton *hostProfileRemoveBtn;
+
+    // Non-chain profiles of the current group, sorted by id: the only
+    // eligible route targets in v1 (chains are skipped by ConfigBuilder).
+    [[nodiscard]] QList<std::shared_ptr<WaslaGui::ProxyEntity>> eligibleHostRouteProfiles() const;
+
+    QComboBox *createHostProfileCombo(int selectedProfileId);
+    void addHostProfileRow(const QString &pattern, int profileId);
+    void refreshHostProfileTable(const QString &json);
+    [[nodiscard]] QString serializeHostProfileTable() const;
+    void updateHostProfileAddEnabled();
     //
     WaslaGui::Routing routing_cn_lan = WaslaGui::Routing(1);
     WaslaGui::Routing routing_global = WaslaGui::Routing(0);

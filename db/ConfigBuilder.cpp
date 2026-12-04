@@ -6,7 +6,11 @@
 #include <QApplication>
 #include <QFile>
 #include <QFileInfo>
+#include <QHostAddress>
+#include <QJsonDocument>
 #include <QUrl>
+
+#include <functional>
 
 #define BOX_UNDERLYING_DNS dataStore->core_box_underlying_dns.isEmpty() ? "local" : dataStore->core_box_underlying_dns
 
@@ -173,7 +177,8 @@ namespace WaslaGui {
     }
 
     QString BuildChainInternal(int chainId, const QList<std::shared_ptr<ProxyEntity>> &ents,
-                               const std::shared_ptr<BuildConfigStatus> &status) {
+                               const std::shared_ptr<BuildConfigStatus> &status,
+                               const QString &tagOverride) {
         QString chainTag = "c-" + Int2String(chainId);
         QString chainTagOut;
         bool muxApplied = false;
@@ -205,16 +210,27 @@ namespace WaslaGui {
                 tagOut = "proxy";
             }
 
+            // Route-target builds (host -> profile routing) force an exact
+            // tag: the override wins over the g-<id> rename above, so a
+            // single-profile call is emitted as route-<id>, not g-<id>.
+            if (!tagOverride.isEmpty()) {
+                tagOut = tagOverride;
+            }
+
             // ignoreConnTag
             if (index != 0) {
                 status->result->ignoreConnTag << tagOut;
             }
 
             if (needGlobal) {
-                if (status->globalProfiles.contains(ent->id)) {
+                // A route-target build emits a distinct outbound for this
+                // profile even if it is already global under another tag
+                // (e.g. g-<id> as the main chain's first profile), so the
+                // globalProfiles skip below only applies to plain builds.
+                if (tagOverride.isEmpty() && status->globalProfiles.contains(ent->id)) {
                     continue;
                 }
-                status->globalProfiles += ent->id;
+                if (!status->globalProfiles.contains(ent->id)) status->globalProfiles += ent->id;
             }
 
             if (index > 0) {
@@ -506,6 +522,79 @@ namespace WaslaGui {
         return server;
     }
 
+    // Host -> Profile routing (Phase A): rows from
+    // dataStore->routing->host_profile_routes, a JSON string of
+    // [{"pattern": "facebook.com", "profile_id": 12}, ...], evaluated in
+    // table order (first matching row wins). For each surviving row the
+    // referenced profile is emitted as a `route-<id>` outbound via the
+    // chain path (so external cores, mapping inbounds and detours behave
+    // like the main chain) and a per-row rule pointing at it is appended
+    // to status->routingRules — before the user proxy/direct/block rules.
+    // Custom JSON rules still come first (prepended at final assembly).
+    // Domain patterns resolve via the main proxy (dns-remote), not the
+    // route target. Malformed JSON is treated as empty; bad rows are
+    // skipped, never a hard fail. Must be called after the direct/bypass/
+    // block outbounds and before coreConfig.insert("outbounds", ...).
+    // `make_rule` is passed in because it is a lambda local to
+    // BuildConfigSingBox. Host routes are NOT gated on forTest, so the
+    // feature can be exercised by test configs.
+    void BuildHostProfileRoutes(const std::shared_ptr<BuildConfigStatus> &status, const QString &tagProxy,
+                                const std::function<QList<QJsonObject>(const QStringList &, bool)> &make_rule) {
+        auto doc = QJsonDocument::fromJson(dataStore->routing->host_profile_routes.toUtf8());
+        if (!doc.isArray()) return; // malformed JSON: treat as empty
+        QList<int> emitted; // profile ids already emitted as route-<id> outbounds
+        for (const auto &rowValue: doc.array()) {
+            if (!rowValue.isObject()) continue;
+            auto row = rowValue.toObject();
+            auto pattern = row["pattern"].toString().trimmed();
+            if (pattern.isEmpty()) continue;
+            if (!row["profile_id"].isDouble()) continue; // missing/non-numeric profile_id
+            auto profileId = row["profile_id"].toInt();
+
+            QString tag;
+            if (profileId == status->ent->id) {
+                // Started profile: dedupe to the main outbound, no extra outbound.
+                tag = tagProxy;
+            } else if (emitted.contains(profileId)) {
+                tag = "route-" + Int2String(profileId);
+            } else {
+                auto ent = profileManager->GetProfile(profileId);
+                if (ent == nullptr) continue; // deleted profile: skip row
+                if (ent->type == "chain") continue; // v1: chains are not route targets
+                tag = "route-" + Int2String(profileId);
+                // BuildChainInternal overwrites result->outboundStat with
+                // the route target's traffic data; save/restore so the
+                // main profile's traffic stat stays correct. (A
+                // single-profile call never touches ignoreConnTag, and
+                // globalProfiles gaining the id is harmless.)
+                auto savedOutboundStat = status->result->outboundStat;
+                BuildChainInternal(1, {ent}, status, tag);
+                status->result->outboundStat = savedOutboundStat;
+                if (!status->result->error.isEmpty()) return;
+                emitted += profileId;
+            }
+
+            // geoip: prefix, IP, or CIDR -> IP rule; anything else (bare
+            // domain, geosite:/full:/domain:/keyword:/regexp:) is a domain
+            // rule and passes through make_rule unchanged.
+            bool isIP = pattern.startsWith("geoip:") || pattern.contains('/') ||
+                        !QHostAddress(pattern).isNull();
+            // DNS mirrors the DOMAIN_USER_RULE handling of proxy_domain:
+            // domain patterns resolve via dns-remote (the MAIN proxy, not
+            // the route target). Skipped for test configs: the dns-remote
+            // server is not emitted when forTest, so a rule referencing it
+            // would dangle.
+            if (!isIP && dataStore->routing->dns_routing && !status->forTest) {
+                status->domainListDNSRemote += pattern;
+            }
+            for (const auto &rule: make_rule({pattern}, isIP)) {
+                auto r = rule;
+                r["outbound"] = tag;
+                status->routingRules += r;
+            }
+        }
+    }
+
     void BuildConfigSingBox(const std::shared_ptr<BuildConfigStatus> &status) {
         // Log
         status->result->coreConfig["log"] = QJsonObject{{"level", dataStore->log_level}, {"timestamp", true}};
@@ -561,45 +650,15 @@ namespace WaslaGui {
             status->inbounds += inboundObj;
         }
 
-        // Outbounds
-        auto tagProxy = BuildChain(0, status);
-        if (!status->result->error.isEmpty()) return;
-
-        // direct & bypass & block
-        // (the dns outbound was removed in 1.13; DNS is hijacked by a
-        // route rule action now — see below. The block outbound is
-        // deprecated but still parses in 1.14, so it stays for now.)
-        status->outbounds += QJsonObject{
-            {"type", "direct"},
-            {"tag", "direct"},
-        };
-        status->outbounds += QJsonObject{
-            {"type", "direct"},
-            {"tag", "bypass"},
-        };
-        status->outbounds += QJsonObject{
-            {"type", "block"},
-            {"tag", "block"},
-        };
-
-        // custom inbound
-        if (!status->forTest) QJSONARRAY_ADD(status->inbounds, QString2QJsonObject(dataStore->custom_inbound)["inbounds"].toArray())
-
-        status->result->coreConfig.insert("inbounds", status->inbounds);
-        status->result->coreConfig.insert("outbounds", status->outbounds);
-
-        // user rule
-        if (!status->forTest) {
-            DOMAIN_USER_RULE
-            IP_USER_RULE
-        }
-
         // sing-box common rule object. Returns one rule per list, plus an
         // extra {ip_is_private: true} rule when the IP list contains
         // geoip:private (no geoip-private.srs exists upstream). geoip:/geosite:
         // items become rule_set references to local .srs files (sing-box
         // 1.12 removed geoip/geosite databases); referenced sets are recorded
         // in status->usedRuleSets for route.rule_set emission.
+        // Defined up here (moved from below the user-rule block) so
+        // BuildHostProfileRoutes can build its per-row rules before the
+        // outbounds are snapshotted into coreConfig.
         auto make_rule = [&](const QStringList &list, bool isIP = false) {
             QList<QJsonObject> rules;
             QJsonObject rule;
@@ -660,6 +719,45 @@ namespace WaslaGui {
             }
             return rules;
         };
+
+        // Outbounds
+        auto tagProxy = BuildChain(0, status);
+        if (!status->result->error.isEmpty()) return;
+
+        // direct & bypass & block
+        // (the dns outbound was removed in 1.13; DNS is hijacked by a
+        // route rule action now — see below. The block outbound is
+        // deprecated but still parses in 1.14, so it stays for now.)
+        status->outbounds += QJsonObject{
+            {"type", "direct"},
+            {"tag", "direct"},
+        };
+        status->outbounds += QJsonObject{
+            {"type", "direct"},
+            {"tag", "bypass"},
+        };
+        status->outbounds += QJsonObject{
+            {"type", "block"},
+            {"tag", "block"},
+        };
+
+        // Host -> Profile routing: emits route-<id> outbounds for the
+        // referenced profiles and appends per-row rules ahead of the user
+        // proxy/direct/block rules below (first-match-wins).
+        BuildHostProfileRoutes(status, tagProxy, make_rule);
+        if (!status->result->error.isEmpty()) return;
+
+        // custom inbound
+        if (!status->forTest) QJSONARRAY_ADD(status->inbounds, QString2QJsonObject(dataStore->custom_inbound)["inbounds"].toArray())
+
+        status->result->coreConfig.insert("inbounds", status->inbounds);
+        status->result->coreConfig.insert("outbounds", status->outbounds);
+
+        // user rule
+        if (!status->forTest) {
+            DOMAIN_USER_RULE
+            IP_USER_RULE
+        }
 
         // final add DNS (sing-box 1.14 typed servers)
         QJsonObject dns;
