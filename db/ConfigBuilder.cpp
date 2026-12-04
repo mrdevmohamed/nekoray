@@ -393,10 +393,12 @@ namespace WaslaGui {
             // (serverAddress). An empty ssh_host means the front
             // host, which is already covered above. Phase 2d: the
             // same applies to ws/wss — the bridge and the sshd can
-            // be different hosts.
+            // be different hosts. Phase 2e: the same again for
+            // tls+payload — the payload inside the TLS stream names
+            // the sshd host.
             if (auto sshBean = dynamic_cast<WaslaGui_fmt::SSHBean *>(ent->bean.get())) {
                 if (sshBean->transport_type == "payload" || sshBean->transport_type == "ws" ||
-                    sshBean->transport_type == "wss") {
+                    sshBean->transport_type == "wss" || sshBean->transport_type == "tls+payload") {
                     auto sshHost = sshBean->transport_ssh_host.trimmed();
                     if (!sshHost.isEmpty() && !IsIpAddress(sshHost)) {
                         status->domainListDNSDirect += "full:" + sshHost;

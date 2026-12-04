@@ -225,6 +225,25 @@ namespace WaslaGui_fmt {
             if (transport_ssh_port > 0) q.addQueryItem("ssh_port", QString::number(transport_ssh_port));
             if (!transport_check_response) q.addQueryItem("check_response", "0");
             url.setQuery(q);
+        } else if (transport_type == "tls+payload") {
+            // Phase 2e: transport=tls+payload&sni=...&insecure=1
+            // &alpn=...&utls=...&payload=<URL-encoded template>
+            // &proxy=host:port&ssh_host=&ssh_port=[&check_response=0].
+            // The union of the tls and payload link forms (same
+            // rules: payload also accepts a `b64:` form on import;
+            // proxy password / private keys NEVER in links).
+            QUrlQuery q;
+            q.addQueryItem("transport", "tls+payload");
+            if (!transport_sni.trimmed().isEmpty()) q.addQueryItem("sni", transport_sni.trimmed());
+            if (transport_insecure) q.addQueryItem("insecure", "1");
+            if (!transport_alpn.trimmed().isEmpty()) q.addQueryItem("alpn", transport_alpn.trimmed());
+            if (!transport_utls_fingerprint.isEmpty()) q.addQueryItem("utls", transport_utls_fingerprint);
+            if (!transport_payload.isEmpty()) q.addQueryItem("payload", transport_payload);
+            q.addQueryItem("proxy", serverAddress + ":" + QString::number(serverPort));
+            if (!transport_ssh_host.trimmed().isEmpty()) q.addQueryItem("ssh_host", transport_ssh_host.trimmed());
+            if (transport_ssh_port > 0) q.addQueryItem("ssh_port", QString::number(transport_ssh_port));
+            if (!transport_check_response) q.addQueryItem("check_response", "0");
+            url.setQuery(q);
         } else if (transport_type == "ws" || transport_type == "wss") {
             // Phase 2d: transport=ws|wss&path=/...&host=<WS Host
             // header>[&sni=...&insecure=1&alpn=...&utls=... for wss]

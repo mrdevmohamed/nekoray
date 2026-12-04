@@ -303,6 +303,40 @@ namespace WaslaGui_fmt {
             outbound["transport"] = transport;
         }
 
+        // Phase 2e: Payload + SSL. Composition of 2b + 2c, no new
+        // dialer code and no new bean fields: the transport object
+        // is the union of the tls and payload emissions — TLS wrap
+        // first (sni/insecure/alpn/utls), then the payload write
+        // inside the TLS stream (payload + ssh_host/ssh_port +
+        // check_response). The outbound's own server/server_port
+        // stay the FRONT (the TLS terminator — the profile
+        // Address/Port); the real sshd lives in the transport
+        // object, same as payload. An empty payload is an error,
+        // same as payload mode.
+        if (transport_type == "tls+payload") {
+            if (transport_payload.trimmed().isEmpty()) {
+                result.error = QObject::tr("Custom payload is empty");
+                return result;
+            }
+            QJsonObject transport{{"type", "tls+payload"}, {"payload", transport_payload}};
+            if (!transport_sni.trimmed().isEmpty()) transport["sni"] = transport_sni.trimmed();
+            if (transport_insecure) transport["insecure"] = true;
+            if (!transport_alpn.trimmed().isEmpty()) {
+                QJsonArray alpnArr;
+                for (const auto &a : transport_alpn.split(",")) {
+                    if (!a.trimmed().isEmpty()) alpnArr.append(a.trimmed());
+                }
+                if (!alpnArr.isEmpty()) transport["alpn"] = alpnArr;
+            }
+            if (!transport_utls_fingerprint.isEmpty()) {
+                transport["utls_fingerprint"] = transport_utls_fingerprint;
+            }
+            if (!transport_ssh_host.trimmed().isEmpty()) transport["ssh_host"] = transport_ssh_host.trimmed();
+            if (transport_ssh_port > 0 && transport_ssh_port != 22) transport["ssh_port"] = transport_ssh_port;
+            if (!transport_check_response) transport["check_response"] = false;
+            outbound["transport"] = transport;
+        }
+
         // Phase 2d: WebSocket. The outbound's own
         // server/server_port stay the FRONT WS endpoint (the profile
         // Address/Port — the TCP dial target); the real sshd lives

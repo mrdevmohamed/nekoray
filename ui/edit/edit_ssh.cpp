@@ -67,23 +67,27 @@ void EditSSH::updateAuthFields() {
 
 void EditSSH::updateTransportFields() {
     // Combo index: 0 Direct, 1 SSL (SNI), 2 HTTP proxy, 3 Custom
-    // payload, 4 WebSocket, 5 WebSocket (TLS). The TLS group is the
-    // 2b set (also used by WSS, on top of the WS upgrade), the proxy
-    // group is the 2a set, the payload group is the 2c set, the WS
-    // group is the 2d set.
+    // payload, 4 WebSocket, 5 WebSocket (TLS), 6 Payload + SSL.
+    // The TLS group is the 2b set (also used by WSS, on top of the
+    // WS upgrade, and by Payload + SSL, under the payload), the
+    // proxy group is the 2a set, the payload group is the 2c set,
+    // the WS group is the 2d set.
     auto isTls = ui->transport->currentIndex() == 1;
     auto isHttp = ui->transport->currentIndex() == 2;
     auto isPayload = ui->transport->currentIndex() == 3;
     auto isWs = ui->transport->currentIndex() == 4 || ui->transport->currentIndex() == 5;
     auto isWss = ui->transport->currentIndex() == 5;
+    // Phase 2e: Payload + SSL shows BOTH the TLS group and the
+    // payload group — the chain is TLS first, payload inside it.
+    auto isTlsPayload = ui->transport->currentIndex() == 6;
 
-    ui->sni_l->setVisible(isTls || isWss);
-    ui->sni->setVisible(isTls || isWss);
-    ui->insecure->setVisible(isTls || isWss);
-    ui->alpn_l->setVisible(isTls || isWss);
-    ui->alpn->setVisible(isTls || isWss);
-    ui->utls_l->setVisible(isTls || isWss);
-    ui->utlsFingerprint->setVisible(isTls || isWss);
+    ui->sni_l->setVisible(isTls || isWss || isTlsPayload);
+    ui->sni->setVisible(isTls || isWss || isTlsPayload);
+    ui->insecure->setVisible(isTls || isWss || isTlsPayload);
+    ui->alpn_l->setVisible(isTls || isWss || isTlsPayload);
+    ui->alpn->setVisible(isTls || isWss || isTlsPayload);
+    ui->utls_l->setVisible(isTls || isWss || isTlsPayload);
+    ui->utlsFingerprint->setVisible(isTls || isWss || isTlsPayload);
     ui->tls_note->setVisible(isTls);
 
     // The 2a proxy server/port widgets double as the front-endpoint
@@ -94,15 +98,15 @@ void EditSSH::updateTransportFields() {
     // single source of truth. In HTTP-proxy mode they are the
     // editable proxy fields, as before, restored from the bean so
     // flipping the transport combo mid-edit never loses them.
-    ui->proxy_server_l->setVisible(isHttp || isPayload || isWs);
-    ui->proxy_server->setVisible(isHttp || isPayload || isWs);
-    ui->proxy_port_l->setVisible(isHttp || isPayload || isWs);
-    ui->proxy_port->setVisible(isHttp || isPayload || isWs);
-    ui->proxy_server->setEnabled(!isPayload && !isWs);
-    ui->proxy_port->setEnabled(!isPayload && !isWs);
+    ui->proxy_server_l->setVisible(isHttp || isPayload || isWs || isTlsPayload);
+    ui->proxy_server->setVisible(isHttp || isPayload || isWs || isTlsPayload);
+    ui->proxy_port_l->setVisible(isHttp || isPayload || isWs || isTlsPayload);
+    ui->proxy_port->setVisible(isHttp || isPayload || isWs || isTlsPayload);
+    ui->proxy_server->setEnabled(!isPayload && !isWs && !isTlsPayload);
+    ui->proxy_port->setEnabled(!isPayload && !isWs && !isTlsPayload);
     if (ent) {
         auto bean = ent->SSHBean();
-        if (isPayload || isWs) {
+        if (isPayload || isWs || isTlsPayload) {
             // The dialog sets its address field after onStart, so
             // prefer its live value and fall back to the bean.
             auto frontHost = get_edit_text_serverAddress ? get_edit_text_serverAddress() : QString();
@@ -122,20 +126,22 @@ void EditSSH::updateTransportFields() {
     ui->proxy_password->setVisible(isHttp);
     ui->http_note->setVisible(isHttp);
 
-    ui->payload_preset_l->setVisible(isPayload);
-    ui->payload_preset->setVisible(isPayload);
-    ui->payload_l->setVisible(isPayload);
-    ui->payload->setVisible(isPayload);
-    ui->payload_legend->setVisible(isPayload);
-    // The real sshd host/port belong to both payload and WS modes:
-    // in both, the front endpoint and the sshd can be different
-    // hosts (empty host = front host, port defaults to 22).
-    ui->ssh_host_l->setVisible(isPayload || isWs);
-    ui->ssh_host->setVisible(isPayload || isWs);
-    ui->ssh_port_l->setVisible(isPayload || isWs);
-    ui->ssh_port->setVisible(isPayload || isWs);
-    ui->check_response->setVisible(isPayload);
+    ui->payload_preset_l->setVisible(isPayload || isTlsPayload);
+    ui->payload_preset->setVisible(isPayload || isTlsPayload);
+    ui->payload_l->setVisible(isPayload || isTlsPayload);
+    ui->payload->setVisible(isPayload || isTlsPayload);
+    ui->payload_legend->setVisible(isPayload || isTlsPayload);
+    // The real sshd host/port belong to payload, WS and
+    // tls+payload modes: in all three, the front endpoint and the
+    // sshd can be different hosts (empty host = front host, port
+    // defaults to 22).
+    ui->ssh_host_l->setVisible(isPayload || isWs || isTlsPayload);
+    ui->ssh_host->setVisible(isPayload || isWs || isTlsPayload);
+    ui->ssh_port_l->setVisible(isPayload || isWs || isTlsPayload);
+    ui->ssh_port->setVisible(isPayload || isWs || isTlsPayload);
+    ui->check_response->setVisible(isPayload || isTlsPayload);
     ui->payload_note->setVisible(isPayload);
+    ui->tls_payload_note->setVisible(isTlsPayload);
 
     ui->ws_path_l->setVisible(isWs);
     ui->ws_path->setVisible(isWs);
@@ -187,7 +193,7 @@ void EditSSH::onStart(std::shared_ptr<WaslaGui::ProxyEntity> _ent) {
     ui->ws_headers->setPlainText(bean->transport_ws_headers);
     ui->transport->setCurrentIndex(bean->transport_type == "tls" ? 1 : bean->transport_type == "http" ? 2
                                   : bean->transport_type == "payload" ? 3 : bean->transport_type == "ws" ? 4
-                                  : bean->transport_type == "wss" ? 5
+                                  : bean->transport_type == "wss" ? 5 : bean->transport_type == "tls+payload" ? 6
                                                                       : 0);
     updateTransportFields();
 }
@@ -252,6 +258,29 @@ bool EditSSH::onEnd() {
         bean->transport_insecure = false;
         bean->transport_alpn.clear();
         bean->transport_utls_fingerprint.clear();
+        bean->transport_proxy_server.clear();
+        bean->transport_proxy_port = 80;
+        bean->transport_proxy_user.clear();
+        bean->transport_proxy_password.clear();
+        bean->transport_ws_path = "/";
+        bean->transport_ws_host.clear();
+        bean->transport_ws_headers.clear();
+    } else if (ui->transport->currentIndex() == 6) {
+        // Phase 2e: Payload + SSL keeps BOTH the TLS fields and
+        // the payload fields (the union of the tls and payload
+        // branches above); the front is the profile Address/Port
+        // (serverAddress/serverPort, saved by the dialog) — the
+        // proxy_server/proxy_port widgets are only a read-only
+        // mirror of it in this mode, so they are NOT saved here.
+        bean->transport_type = "tls+payload";
+        bean->transport_sni = ui->sni->text().trimmed();
+        bean->transport_insecure = ui->insecure->isChecked();
+        bean->transport_alpn = ui->alpn->text().trimmed();
+        bean->transport_utls_fingerprint = ui->utlsFingerprint->currentText();
+        bean->transport_payload = ui->payload->toPlainText();
+        bean->transport_ssh_host = ui->ssh_host->text().trimmed();
+        bean->transport_ssh_port = ui->ssh_port->value();
+        bean->transport_check_response = ui->check_response->isChecked();
         bean->transport_proxy_server.clear();
         bean->transport_proxy_port = 80;
         bean->transport_proxy_user.clear();
