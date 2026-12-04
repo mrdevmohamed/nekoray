@@ -261,6 +261,7 @@ namespace WaslaGui {
         _add(new configItem("active_routing", &active_routing, itemType::string));
         _add(new configItem("mw_size", &mw_size, itemType::string));
         _add(new configItem("conn_stat", &connection_statistics, itemType::boolean));
+        _add(new configItem("conn_stat_migrated", &connection_statistics_migrated, itemType::boolean));
         _add(new configItem("vpn_impl", &vpn_implementation, itemType::integer));
         _add(new configItem("vpn_mtu", &vpn_mtu, itemType::integer));
         _add(new configItem("vpn_ipv6", &vpn_ipv6, itemType::boolean));
@@ -283,6 +284,21 @@ namespace WaslaGui {
         _add(new configItem("core_box_clash_api_secret", &core_box_clash_api_secret, itemType::string));
         _add(new configItem("core_box_underlying_dns", &core_box_underlying_dns, itemType::string));
         _add(new configItem("vpn_internal_tun", &vpn_internal_tun, itemType::boolean));
+
+        // One-time migration (PR #11 follow-up): before 2.0.1 the
+        // "Connection statistics" checkbox was disabled and the saved
+        // value was always false, so a saved false was never a user
+        // choice — every upgrading user kept an empty Connection tab
+        // even though the new default is true. Flip it on once for
+        // configs that predate this migration; the marker keeps a
+        // later explicit off intact.
+        callback_after_load = [this] {
+            if (!connection_statistics_migrated) {
+                connection_statistics = true;
+                connection_statistics_migrated = true;
+                Save();
+            }
+        };
     }
 
     void DataStore::UpdateStartedId(int id) {

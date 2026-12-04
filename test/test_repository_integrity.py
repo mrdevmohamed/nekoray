@@ -205,6 +205,34 @@ class RepositoryIntegrityTests(unittest.TestCase):
         self.assertIn("QJsonArray{32, 33}", builder)
         self.assertIn("[32, 33]", vpn_template)
 
+    def test_connection_statistics_migration_for_pre_201_configs(self) -> None:
+        # Regression test (fix/connection-statistics-migration): PR #11
+        # changed the default to true, but every pre-2.0.1 config has
+        # "conn_stat": false saved — the old checkbox was disabled, so
+        # a saved false was never a user choice. Loading such a config
+        # must flip it on exactly once; a later explicit off must stay
+        # off, which is what the migration marker is for.
+        datastore_hpp = (ROOT / "main" / "WaslaGui_DataStore.hpp").read_text(
+            encoding="utf-8"
+        )
+        self.assertIn("bool connection_statistics_migrated = false;", datastore_hpp)
+        waslagui = (ROOT / "main" / "WaslaGui.cpp").read_text(encoding="utf-8")
+        self.assertIn(
+            '"conn_stat_migrated", &connection_statistics_migrated', waslagui
+        )
+        migration = re.search(
+            r"(?ms)if \(!connection_statistics_migrated\)\s*\{"
+            r"[^}]*connection_statistics = true;"
+            r"[^}]*connection_statistics_migrated = true;"
+            r"[^}]*Save\(\);",
+            waslagui,
+        )
+        self.assertIsNotNone(
+            migration,
+            "loading an unmigrated config must flip connection_statistics on, "
+            "set the marker, and persist it",
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

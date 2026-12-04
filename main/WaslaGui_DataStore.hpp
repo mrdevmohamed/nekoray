@@ -101,6 +101,9 @@ namespace WaslaGui {
         bool old_share_link_format = true;
         int traffic_loop_interval = 1000;
         bool connection_statistics = true;
+        // One-time migration marker (PR #11 follow-up): pre-2.0.1 configs
+        // all saved conn_stat=false because the checkbox was disabled.
+        bool connection_statistics_migrated = false;
         int current_group = 0; // group id
         QString mux_protocol = "h2mux";
         bool mux_padding = false;
