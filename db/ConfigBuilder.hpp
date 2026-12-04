@@ -59,9 +59,18 @@ namespace WaslaGui {
 
     QString BuildChain(int chainId, const std::shared_ptr<BuildConfigStatus> &status);
 
+    // tagOverride: force ONE exact tag on every emitted outbound
+    // (route-<id> for a single-profile host-route target; wins over
+    // the g-<id> rename). tagPrefix: force a per-member prefix instead
+    // (route-<chainId>-<memberId> for a chain host-route target, so
+    // each member gets its own outbound and the rule points at the
+    // chain head tag the call returns). Both bypass the
+    // already-global skip, so a route target always gets its own
+    // outbound even if it is already global under another tag.
     QString BuildChainInternal(int chainId, const QList<std::shared_ptr<ProxyEntity>> &ents,
                                const std::shared_ptr<BuildConfigStatus> &status,
-                               const QString &tagOverride = {});
+                               const QString &tagOverride = {},
+                               const QString &tagPrefix = {});
 
     QString WriteVPNSingBoxConfig();
 

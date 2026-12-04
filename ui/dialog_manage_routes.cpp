@@ -4,6 +4,7 @@
 #include "3rdparty/qv2ray/v2/ui/widgets/editors/w_JsonEditor.hpp"
 #include "3rdparty/qv2ray/v3/components/GeositeReader/GeositeReader.hpp"
 #include "db/Database.hpp"
+#include "fmt/ChainBean.hpp"
 #include "main/GuiUtils.hpp"
 #include "fmt/Preset.hpp"
 
@@ -225,7 +226,20 @@ QList<std::shared_ptr<WaslaGui::ProxyEntity>> DialogManageRoutes::eligibleHostRo
     for (const auto &[id, ent]: WaslaGui::profileManager->profiles) {
         if (ent == nullptr) continue;
         if (ent->gid != WaslaGui::dataStore->current_group) continue;
-        if (ent->type == "chain") continue; // v1: chains are not route targets
+        if (ent->type == "chain") {
+            // Chains are route targets too: eligible when at least one
+            // member still exists (a chain whose members are all
+            // missing/deleted is not offered, same spirit as the
+            // deleted-profile skip in ConfigBuilder).
+            auto *chainBean = ent->ChainBean();
+            if (chainBean == nullptr) continue;
+            bool hasMember = false;
+            for (auto memberId: chainBean->list) {
+                auto m = WaslaGui::profileManager->GetProfile(memberId);
+                if (m != nullptr && m->type != "chain") { hasMember = true; break; }
+            }
+            if (!hasMember) continue;
+        }
         out += ent;
     }
     std::sort(out.begin(), out.end(), [](const auto &a, const auto &b) { return a->id < b->id; });
@@ -235,7 +249,9 @@ QList<std::shared_ptr<WaslaGui::ProxyEntity>> DialogManageRoutes::eligibleHostRo
 QComboBox *DialogManageRoutes::createHostProfileCombo(int selectedProfileId) {
     auto *combo = new QComboBox(this);
     for (const auto &ent: eligibleHostRouteProfiles()) {
-        combo->addItem(ent->bean ? ent->bean->DisplayName() : QString::number(ent->id), ent->id);
+        auto label = ent->bean ? ent->bean->DisplayName() : QString::number(ent->id);
+        if (ent->type == "chain") label += tr(" (chain)");
+        combo->addItem(label, ent->id);
     }
     auto idx = combo->findData(selectedProfileId);
     if (idx < 0 && selectedProfileId >= 0) {
@@ -292,7 +308,7 @@ QString DialogManageRoutes::serializeHostProfileTable() const {
 void DialogManageRoutes::updateHostProfileAddEnabled() {
     auto hasEligible = !eligibleHostRouteProfiles().isEmpty();
     hostProfileAddBtn->setEnabled(hasEligible);
-    hostProfileAddBtn->setToolTip(hasEligible ? "" : tr("No non-chain profiles in this group"));
+    hostProfileAddBtn->setToolTip(hasEligible ? "" : tr("No profiles in this group"));
 }
 
 void DialogManageRoutes::on_load_save_clicked() {
