@@ -21,10 +21,10 @@ archives — no installer. Download, extract, and run.
 
 Releases are built by the `build-wasla-cmake` workflow. Assets:
 
-- `wasla-2.0.7-2026-12-04-linux-x64.AppImage`
-- `wasla-2.0.7-2026-12-04-debian-x64.deb`
-- `wasla-2.0.7-2026-12-04-linux64.zip`
-- `wasla-2.0.7-2026-12-04-windows64.zip`
+- `wasla-2.0.8-2026-12-05-linux-x64.AppImage`
+- `wasla-2.0.8-2026-12-05-debian-x64.deb`
+- `wasla-2.0.8-2026-12-05-linux64.zip`
+- `wasla-2.0.8-2026-12-05-windows64.zip`
 
 Do **not** use the upstream MatsuriDayo releases:
 upstream is unmaintained since December 2024.
