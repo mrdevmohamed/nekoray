@@ -2240,6 +2240,93 @@ class RepositoryIntegrityTests(unittest.TestCase):
                 f"res/tray/{name} must be a PNG",
             )
 
+        # Tight crop: the tray panel scales the whole file, so loose
+        # padding shrinks the cat (the 1600x1600 originals filled only
+        # ~77-81% of their height). A row/column counts as content
+        # when >3% of its pixels are opaque; the content span must
+        # cover >=90% of each dimension.
+        import zlib
+
+        def _png_rows(path):
+            data = path.read_bytes()
+            width, height = struct.unpack(">II", data[16:24])
+            self.assertEqual(data[24], 8, "expected 8-bit PNG")
+            self.assertEqual(data[25], 6, "expected RGBA PNG")
+            idat = bytearray()
+            pos = 8
+            while pos < len(data):
+                length = struct.unpack(">I", data[pos : pos + 4])[0]
+                typ = data[pos + 4 : pos + 8]
+                if typ == b"IDAT":
+                    idat += data[pos + 8 : pos + 8 + length]
+                pos += 12 + length
+            raw = zlib.decompress(bytes(idat))
+            stride = width * 4
+            rows = []
+            prev = bytearray(stride)
+            off = 0
+            for _ in range(height):
+                ftype = raw[off]
+                off += 1
+                row = bytearray(raw[off : off + stride])
+                off += stride
+                if ftype == 1:
+                    for i in range(4, stride):
+                        row[i] = (row[i] + row[i - 4]) & 0xFF
+                elif ftype == 2:
+                    for i in range(stride):
+                        row[i] = (row[i] + prev[i]) & 0xFF
+                elif ftype == 3:
+                    for i in range(stride):
+                        a = row[i - 4] if i >= 4 else 0
+                        row[i] = (row[i] + ((a + prev[i]) // 2)) & 0xFF
+                elif ftype == 4:
+                    for i in range(stride):
+                        a = row[i - 4] if i >= 4 else 0
+                        b = prev[i]
+                        c = prev[i - 4] if i >= 4 else 0
+                        p = a + b - c
+                        pa, pb, pc = abs(p - a), abs(p - b), abs(p - c)
+                        pr = (
+                            a
+                            if (pa <= pb and pa <= pc)
+                            else (b if pb <= pc else c)
+                        )
+                        row[i] = (row[i] + pr) & 0xFF
+                rows.append(bytes(row))
+                prev = row
+            return width, height, rows
+
+        for name in tray:
+            width, height, rows = _png_rows(ROOT / "res" / "tray" / name)
+            thresh = int(0.03 * max(width, height))
+            content_rows = [
+                y
+                for y, row in enumerate(rows)
+                if sum(1 for x in range(width) if row[x * 4 + 3] > 10)
+                > thresh
+            ]
+            content_cols = [
+                x
+                for x in range(width)
+                if sum(1 for y in range(height) if rows[y][x * 4 + 3] > 10)
+                > thresh
+            ]
+            row_fill = (content_rows[-1] - content_rows[0] + 1) / height
+            col_fill = (content_cols[-1] - content_cols[0] + 1) / width
+            self.assertGreaterEqual(
+                row_fill,
+                0.90,
+                f"res/tray/{name} content must fill >=90% of height "
+                f"(got {row_fill:.0%}) — crop it tight",
+            )
+            self.assertGreaterEqual(
+                col_fill,
+                0.90,
+                f"res/tray/{name} content must fill >=90% of width "
+                f"(got {col_fill:.0%}) — crop it tight",
+            )
+
         qrc = (ROOT / "res" / "wasla.qrc").read_text(encoding="utf-8")
         for name in tray:
             self.assertIn(
