@@ -2214,5 +2214,102 @@ class RepositoryIntegrityTests(unittest.TestCase):
         )
 
 
+    def test_state_tray_icons(self) -> None:
+        # The tray icon is one cat per state (Jana-approved set, one
+        # cat in all three, derived from one base image):
+        #   stopped    -> sad cat, cables far apart
+        #   starting   -> cat holding the two plugs apart
+        #   running    -> excited cat, plugs joined
+        # The three PNGs must exist on disk, be listed in the qrc, and
+        # be the icons the tray code loads; the window icon is the
+        # main app icon (the connected cat), not a state icon.
+        import struct
+
+        tray = {
+            "wasla-disconnected.png": "NONE",
+            "wasla-connecting.png": "CONNECTING",
+            "wasla-connected.png": "RUNNING",
+        }
+        png_magic = bytes([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A])
+        for name in tray:
+            path = ROOT / "res" / "tray" / name
+            self.assertTrue(path.is_file(), f"res/tray/{name} must exist")
+            self.assertEqual(
+                path.read_bytes()[:8],
+                png_magic,
+                f"res/tray/{name} must be a PNG",
+            )
+
+        qrc = (ROOT / "res" / "wasla.qrc").read_text(encoding="utf-8")
+        for name in tray:
+            self.assertIn(
+                f'tray/{name}">tray/{name}',
+                qrc,
+                f"res/wasla.qrc must list res/tray/{name}",
+            )
+
+        icon_cpp = (ROOT / "ui" / "Icon.cpp").read_text(encoding="utf-8")
+        for name, status in tray.items():
+            self.assertIn(
+                f"tray/{name}",
+                icon_cpp,
+                f"Icon.cpp must load tray/{name}",
+            )
+        self.assertIn("case TrayIconStatus::CONNECTING:", icon_cpp)
+        self.assertIn("case TrayIconStatus::RUNNING:", icon_cpp)
+        # No coloured badge is drawn over the app icon anymore.
+        self.assertNotIn("QPainter", icon_cpp)
+        self.assertNotIn("drawRoundedRect", icon_cpp)
+
+        icon_hpp = (ROOT / "ui" / "Icon.hpp").read_text(encoding="utf-8")
+        self.assertIn("CONNECTING,", icon_hpp)
+        self.assertIn("GetAppIcon()", icon_hpp)
+        self.assertNotIn("SYSTEM_PROXY", icon_hpp)
+        self.assertNotIn("VPN,", icon_hpp)
+
+        # The starting window (start request -> core confirms the
+        # profile is up, or the start fails) drives CONNECTING.
+        mainwindow_h = (ROOT / "ui" / "mainwindow.h").read_text(
+            encoding="utf-8"
+        )
+        self.assertIn("bool starting = false;", mainwindow_h)
+        mainwindow = (ROOT / "ui" / "mainwindow.cpp").read_text(
+            encoding="utf-8"
+        )
+        self.assertIn("if (starting) {", mainwindow)
+        self.assertIn("icon_status_new = Icon::CONNECTING;", mainwindow)
+        self.assertIn(
+            "QApplication::setWindowIcon(Icon::GetAppIcon())", mainwindow
+        )
+        grpc = (ROOT / "ui" / "mainwindow_grpc.cpp").read_text(
+            encoding="utf-8"
+        )
+        self.assertIn("starting = true;", grpc)
+        self.assertGreaterEqual(grpc.count("starting = false;"), 2)
+
+        # The app icon is the connected cat; the Windows icon is a
+        # multi-size ICO built from it (16/32/48/256, PNG entries).
+        app_icon = ROOT / "res" / "public" / "wasla.png"
+        self.assertTrue(app_icon.is_file())
+        self.assertEqual(app_icon.read_bytes()[:8], png_magic)
+        ico = (ROOT / "res" / "wasla.ico").read_bytes()
+        reserved, icon_type, count = struct.unpack("<HHH", ico[:6])
+        self.assertEqual(reserved, 0)
+        self.assertEqual(icon_type, 1)
+        self.assertEqual(count, 4, "wasla.ico must hold 16/32/48/256")
+        sizes = set()
+        for i in range(count):
+            width, _h, _pal, _r, _planes, _bpp, size, offset = struct.unpack(
+                "<BBBBHHII", ico[6 + 16 * i : 22 + 16 * i]
+            )
+            sizes.add(width or 256)
+            self.assertEqual(
+                ico[offset : offset + 8][:4],
+                png_magic[:4],
+                "each ICO entry must embed a PNG",
+            )
+        self.assertEqual(sizes, {16, 32, 48, 256})
+
+
 if __name__ == "__main__":
     unittest.main()

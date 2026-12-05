@@ -341,6 +341,7 @@ void MainWindow::wasla_start(int _id) {
         running = ent;
 
         runOnUiThread([=] {
+            starting = false;
             refresh_status();
             refresh_proxy_list(ent->id);
         });
@@ -358,6 +359,11 @@ void MainWindow::wasla_start(int _id) {
         return;
     }
     mu_stopping.unlock();
+
+    // Show the connecting tray icon until the core confirms the
+    // profile is up (stage2 clears it) or the start fails.
+    starting = true;
+    refresh_status();
 
     // check core state
     if (!WaslaGui::dataStore->core_running) {
@@ -388,6 +394,10 @@ void MainWindow::wasla_start(int _id) {
         MW_show_log(">>>>>>>> " + tr("Starting profile %1").arg(ent->bean->DisplayTypeAndName()));
         if (!wasla_start_stage2()) {
             MW_show_log("<<<<<<<< " + tr("Failed to start profile %1").arg(ent->bean->DisplayTypeAndName()));
+            runOnUiThread([=] {
+                starting = false;
+                refresh_status();
+            });
         }
         mu_starting.unlock();
         // cancel timeout

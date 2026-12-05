@@ -868,19 +868,17 @@ void MainWindow::refresh_status(const QString &traffic_update) {
 
     auto icon_status_new = Icon::NONE;
 
-    if (running != nullptr) {
-        if (WaslaGui::dataStore->spmode_vpn) {
-            icon_status_new = Icon::VPN;
-        } else if (WaslaGui::dataStore->spmode_system_proxy) {
-            icon_status_new = Icon::SYSTEM_PROXY;
-        } else {
-            icon_status_new = Icon::RUNNING;
-        }
+    if (starting) {
+        // Between the start request and the core confirming the
+        // profile is up (or the start failing).
+        icon_status_new = Icon::CONNECTING;
+    } else if (running != nullptr) {
+        icon_status_new = Icon::RUNNING;
     }
 
     // refresh title & window icon
     setWindowTitle(make_title(false));
-    if (icon_status_new != icon_status) QApplication::setWindowIcon(Icon::GetTrayIcon(Icon::NONE));
+    if (icon_status_new != icon_status) QApplication::setWindowIcon(Icon::GetAppIcon());
 
     // refresh tray
     if (tray != nullptr) {

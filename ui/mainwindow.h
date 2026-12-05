@@ -152,6 +152,9 @@ private:
     QString title_error;
     int icon_status = -1;
     std::shared_ptr<WaslaGui::ProxyEntity> running;
+    // True between a start request and the core confirming the profile
+    // is up (or the start failing); drives the connecting tray icon.
+    bool starting = false;
     QString traffic_update_cache;
     QTime last_test_time;
     //

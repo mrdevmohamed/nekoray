@@ -16,6 +16,9 @@
     </qresource>
     <qresource prefix="/wasla">
         <file alias="wasla.png">public/wasla.png</file>
+        <file alias="tray/wasla-disconnected.png">tray/wasla-disconnected.png</file>
+        <file alias="tray/wasla-connecting.png">tray/wasla-connecting.png</file>
+        <file alias="tray/wasla-connected.png">tray/wasla-connected.png</file>
         <file>wasla.css</file>
         <file>vpn/vpn-run-root.sh</file>
         <file>vpn/sing-box-vpn.json</file>
