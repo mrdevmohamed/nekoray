@@ -2,48 +2,41 @@
 
 #include "main/WaslaGui.hpp"
 
-#include <QPainter>
-
 QPixmap Icon::GetTrayIcon(Icon::TrayIconStatus status) {
-    QPixmap pixmap;
+    // One cat icon per state; the state is the whole icon now, no
+    // coloured badge is drawn over the app icon anymore.
+    QString name;
+    switch (status) {
+    case TrayIconStatus::CONNECTING:
+        name = "tray/wasla-connecting.png";
+        break;
+    case TrayIconStatus::RUNNING:
+        name = "tray/wasla-connected.png";
+        break;
+    case TrayIconStatus::NONE:
+    default:
+        name = "tray/wasla-disconnected.png";
+        break;
+    }
 
+    QPixmap pixmap(":/wasla/" + name);
+    if (!pixmap.isNull()) return pixmap;
+
+    // Fallback: the main app icon (e.g. a stale resource build).
+    return GetAppIcon();
+}
+
+QPixmap Icon::GetAppIcon() {
     // software embedded icon
-    auto pixmap_read = QPixmap(":/wasla/" + software_name.toLower() + ".png");
-    if (!pixmap_read.isNull()) pixmap = pixmap_read;
+    auto pixmap = QPixmap(":/wasla/" + software_name.toLower() + ".png");
+    if (!pixmap.isNull()) return pixmap;
 
     // software pack icon
-    pixmap_read = QPixmap("../" + software_name.toLower() + ".png");
-    if (!pixmap_read.isNull()) pixmap = pixmap_read;
+    pixmap = QPixmap("../" + software_name.toLower() + ".png");
+    if (!pixmap.isNull()) return pixmap;
 
     // user icon
-    pixmap_read = QPixmap("./" + software_name.toLower() + ".png");
-    if (!pixmap_read.isNull()) pixmap = pixmap_read;
-
-    if (status == TrayIconStatus::NONE) return pixmap;
-
-    auto p = QPainter(&pixmap);
-
-    auto side = pixmap.width();
-    auto radius = side * 0.4;
-    auto d = side * 0.3;
-    auto margin = side * 0.05;
-
-    if (status == TrayIconStatus::RUNNING) {
-        p.setBrush(QBrush(Qt::darkGreen));
-    } else if (status == TrayIconStatus::SYSTEM_PROXY) {
-        p.setBrush(QBrush(Qt::blue));
-    } else if (status == TrayIconStatus::VPN) {
-        p.setBrush(QBrush(Qt::red));
-    }
-    p.drawRoundedRect(
-        QRect(side - d - margin,
-              side - d - margin,
-              d,
-              d),
-        radius,
-        radius);
-    p.end();
-
+    pixmap = QPixmap("./" + software_name.toLower() + ".png");
     return pixmap;
 }
 
